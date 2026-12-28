@@ -50,13 +50,24 @@ return function(lib)
 				end
 			end
 			assert(bottom(last)<=canvas.AbsolutePosition.Y+canvas.CanvasSize.Y.Offset+1,"canvas too short")
-			w.Open=list
-			w:_draw()
+			local size,position=first.Size,last.Position
+			for _,control in {list,multi} do
+				w:_dropdown(control,control.Anchor)
+				task.wait()
+				local pane=w.Floating.Panel
+				local offset=pane.AbsolutePosition-w.Root.AbsolutePosition
+				local edge=offset+pane.AbsoluteSize
+				assert(offset.X>=0 and offset.Y>=0 and edge.X<=res[1] and edge.Y<=res[2],"dropdown outside viewport")
+				assert(first.Size==size and last.Position==position,"dropdown reflow")
+			end
+			w.Floating.Panel.Filter.Text="a"
 			task.wait()
-			assert(canvas.Other.AbsolutePosition.Y>bottom(canvas["Forge Warmth"]))
+			local options=w.Floating.Panel.Options
+			assert(options:FindFirstChild("A") and not options:FindFirstChild("B") and multi:Get()[1]=="B","multi filter changed selection")
 			canvas.CanvasPosition=Vector2.new(0,100)
 			second:Select()
 			task.wait()
+			assert(not w.Floating and not w.Open,"tab left dropdown open")
 			assert(canvas.CanvasPosition.Y==0)
 			t:Select()
 			task.wait()

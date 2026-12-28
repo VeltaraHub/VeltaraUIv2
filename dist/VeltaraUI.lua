@@ -384,6 +384,13 @@ function Control:Set(v,silent)
 	if self.Paint then self.Paint() else self.Window:_queue() end
 	if o.Callback and not silent then task.spawn(o.Callback,self:Get()) end
 end
+function Control:SetKeybind(key)
+	assert(self.Kind=="Toggle" and (key==nil or (typeof(key)=="EnumItem" and key.EnumType==Enum.KeyCode)),"Expected a toggle and a KeyCode")
+	if key and (key==self.Window.Options.ToggleKey or self.Options.Keybind==false) then return false end
+	self.Key=key
+	self.Window:_queue()
+end
+function Control:GetKeybind() return self.Key end
 function Control:SetVisible(v)
 	self.Hidden=not v
 	self.Window:_queue()
@@ -395,6 +402,7 @@ local function create(section,kind,o)
 	local defaults={Toggle=false,Slider=o.Min,Dropdown=o.Items and o.Items[1],MultiDropdown={},Textbox="",ColorPicker=blue,Keybind=Enum.KeyCode.Unknown}
 	t.Value=if o.Default~=nil then o.Default else defaults[kind]
 	t.Initial=t:Get()
+	if kind=="Toggle" and typeof(o.Keybind)=="EnumItem" then t.Key=o.Keybind end
 	return t
 end
 for _,kind in {"Toggle","Slider","Dropdown","MultiDropdown","Textbox","Keybind","ColorPicker","Button","Label","Paragraph","Divider","Image"} do
@@ -409,6 +417,7 @@ function Window:_queue()
 	end)
 end
 function Window:_navigate()
+	self.Modal=nil
 	self.Enter=true
 	self.Query=""
 	self.Scroll.CanvasPosition=Vector2.zero
@@ -429,6 +438,7 @@ end
 function Window:Minimize(value)
 	local hide=value~=false
 	if self.Dead or hide==(self.Minimized==true) then return end
+	self:_dismiss()
 	local redraw=self.Open or self.Binding or self.Modal or self.Settings
 	self.Modal=nil
 	self.Settings=false
@@ -438,6 +448,7 @@ function Window:Minimize(value)
 	self.Drag=nil
 	if self.Intro then finish(self) end
 	self.Minimized=hide
+	self:SetBlur(self.Blur)
 	if self.ReduceMotion or not self.Rest or self.Pending or redraw then
 		finish(self)
 		self.Main.Visible=not hide
@@ -468,6 +479,7 @@ function Window:Restore() self:Minimize(false) end
 function Window:Destroy()
 	if self.Dead then return end
 	self.Dead=true
+	if self.Effect then self.Effect:Destroy() self.Effect=nil end
 	finish(self)
 	for _,c in self.Connections do c:Disconnect() end
 	self.Gui:Destroy()
@@ -510,6 +522,595 @@ local function chip(p,s,x,y,w,h,selected,accent,cb)
 	end
 	return b
 end
+local function inputBox(p,name,placeholder,x,y,w,h)
+	local field=make("TextBox",p,{Name=name,Text="",PlaceholderText=placeholder,TextColor3=ink,
+		PlaceholderColor3=dim,Font=Enum.Font.GothamMedium,TextSize=13,BorderSizePixel=0,
+		BackgroundColor3=bg,ClearTextOnFocus=false,ClipsDescendants=true})
+	make("UICorner",field,{CornerRadius=UDim.new(0,7)})
+	outline(field)
+	return place(field,x,y,w,h)
+end
+
+function Window:_dismiss()
+	if self.Drag and self.Drag.Finish then self.Drag.Finish() end
+	if self.Floating then self.Floating:Destroy() end
+	self.Floating=nil
+	self.Open=nil
+	self.Picker=nil
+	self.Drag=nil
+end
+
+-- A sibling of Main stays outside every ScrollingFrame clipping rectangle.
+function Window:_float(anchor,width,height,title)
+	self:_dismiss()
+	local root=self.Root
+	local size=root.AbsoluteSize
+	local w,h=math.min(width,size.X-16),math.min(height,size.Y-16)
+	local x,y=(size.X-w)/2,(size.Y-h)/2
+	if anchor and size.X>=540 then
+		local pos=anchor.AbsolutePosition-root.AbsolutePosition
+		x=pos.X+anchor.AbsoluteSize.X-w
+		y=pos.Y+anchor.AbsoluteSize.Y+6
+		if y+h>size.Y-8 then y=pos.Y-h-6 end
+	end
+	x,y=math.clamp(x,8,size.X-w-8),math.clamp(y,8,size.Y-h-8)
+	local veil=box(root,0,0,size.X,size.Y,bg,nil,function() self:_dismiss() end)
+	veil.Name="Floating"
+	veil.ZIndex=20
+	veil.BackgroundTransparency=.68
+	self.Floating=veil
+	local pane=box(veil,x,y,w,h,panel,12)
+	pane.Name="Panel"
+	pane.Active=true
+	outline(pane,self.Accent:Lerp(panel,.58))
+	label(pane,title,13,1,w-62,37,ink,14,true)
+	chip(pane,"×",w-40,4,33,30,false,self.Accent,function() self:_dismiss() end)
+	pane.Position=px(x,y+8)
+	move(self,pane,.16,{Position=px(x,y)})
+	return pane,w,h
+end
+
+function Window:_dropdown(c,anchor)
+	local o=c.Options
+	local multi=c.Kind=="MultiDropdown"
+	local pane,w,h=self:_float(anchor,288,math.min(344,94+math.max(1,#o.Items)*38)+(if multi then 40 else 0),o.Title or "Select")
+	self.Open=c
+	local search=inputBox(pane,"Filter","Search options…",12,40,w-24,32)
+	local list=scroll(pane)
+	list.Name="Options"
+	place(list,10,80,w-20,h-90-(if multi then 40 else 0))
+	local done
+	if multi then done=chip(pane,"Done",12,h-43,w-24,33,true,self.Accent,function() self:_dismiss() end) end
+	local function refresh(reset)
+		if not pane.Parent then return end
+		local old=if reset then 0 else list.CanvasPosition.Y
+		local query=string.lower(search.Text)
+		list:ClearAllChildren()
+		local y=0
+		for _,item in o.Items do
+			if not string.find(string.lower(tostring(item)),query,1,true) then continue end
+			local selected=if multi then table.find(c.Value,item)~=nil else item==c.Value
+			local n=math.max(38,measure(tostring(item),w-70)+12)
+			local b=box(list,1,y,w-27,n-3,if selected then panel:Lerp(self.Accent,.16) else bg,7,function()
+				if multi then
+					local values=c:Get()
+					local i=table.find(values,item)
+					if i then table.remove(values,i) else table.insert(values,item) end
+					c:Set(values)
+					refresh(false)
+				else
+					self:_dismiss()
+					c:Set(item)
+				end
+			end)
+			b.Name=tostring(item)
+			feedback(self,b)
+			label(b,tostring(item),10,0,w-70,n-3,if selected then self.Accent else ink,13,false,false,true)
+			if selected then icon(b,"Check",w-56,0,22,n-3,self.Accent) end
+			y+=n
+		end
+		if done then done.TextLabel.Text="Done  ·  "..#c.Value.." selected" end
+		if y==0 then label(list,"No matches",0,0,w-24,36,dim,13,false,true) end
+		resizeCanvas(list,w-20,y,list.Size.Y.Offset,old)
+	end
+	search:GetPropertyChangedSignal("Text"):Connect(function() refresh(true) end)
+	refresh(true)
+end
+
+local function parseHex(s)
+	local hex=type(s)=="string" and s:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+	return if hex then Color3.fromHex(hex) else nil
+end
+function Window:_color(c,anchor)
+	local pane,w,h=self:_float(anchor,292,332,c.Options.Title or "Color")
+	self.Open=c
+	local body=scroll(pane)
+	place(body,0,38,w,h-42)
+	local white=rgb(255,255,255)
+	local hue,sat,val=c.Value:ToHSV()
+	local sw=w-28
+	local sh=math.clamp(h-203,78,139)
+	local sv=box(body,12,8,sw,sh,white,6)
+	local light=box(sv,0,0,sw,sh,white,6)
+	make("UIGradient",light,{Transparency=NumberSequence.new(0,1)})
+	local shade=box(sv,0,0,sw,sh,rgb(0,0,0),6)
+	make("UIGradient",shade,{Transparency=NumberSequence.new(1,0),Rotation=90})
+	local thumb=box(sv,0,0,11,11,nil,6)
+	thumb.AnchorPoint=Vector2.new(.5,.5)
+	outline(thumb,white).Thickness=2
+	local track=box(body,12,sh+16,sw,17,white,6)
+	local keys={}
+	for i=0,6 do table.insert(keys,ColorSequenceKeypoint.new(i/6,Color3.fromHSV(i/6,1,1))) end
+	make("UIGradient",track,{Color=ColorSequence.new(keys)})
+	local handle=box(track,0,-2,6,21,white,3)
+	handle.AnchorPoint=Vector2.new(.5,0)
+	outline(handle,bg)
+	local sample=box(body,12,sh+46,34,32,c.Value,7)
+	local hex=inputBox(body,"Hex","#RRGGBB",54,sh+46,104,32)
+	local stats=label(body,"",164,sh+42,w-180,40,dim,11,false,true,true)
+	local function paint(exact)
+		sv.BackgroundColor3=Color3.fromHSV(hue,1,1)
+		thumb.Position=UDim2.fromScale(sat,1-val)
+		handle.Position=UDim2.new(hue,0,0,-2)
+		sample.BackgroundColor3=exact or Color3.fromHSV(hue,sat,val)
+		hex.Text="#"..sample.BackgroundColor3:ToHex():upper()
+		hex.TextColor3=ink
+		stats.Text=string.format("H %d°\nS %d  V %d",math.round(hue*360),math.round(sat*100),math.round(val*100))
+	end
+	local function choose(color)
+		hue,sat,val=color:ToHSV()
+		paint(color)
+	end
+	local function applyHex()
+		local color=parseHex(hex.Text)
+		if not color then hex.TextColor3=rgb(255,128,143) return false end
+		if color:ToHex()~=sample.BackgroundColor3:ToHex() then choose(color) end
+		return true
+	end
+	hex.FocusLost:Connect(applyHex)
+	local function bind(target,isHue)
+		local hit=box(target,0,0,sw,if isHue then 17 else sh,nil,nil,function() end)
+		hit.Name=if isHue then "Hue" else "SV"
+		local function update(pos)
+			local origin=hit.AbsolutePosition
+			local x=math.clamp((pos.X-origin.X)/sw,0,1)
+			if isHue then hue=x else sat=x val=1-math.clamp((pos.Y-origin.Y)/sh,0,1) end
+			paint()
+		end
+		hit.InputBegan:Connect(function(i)
+			if pointer(i) then body.ScrollingEnabled=false update(i.Position) end
+		end)
+		self:_drag(hit,update,function() body.ScrollingEnabled=true end)
+	end
+	bind(sv,false)
+	bind(track,true)
+	local per=math.max(1,math.floor(sw/31))
+	local colors=c.Options.Colors or palette
+	for i,col in colors do
+		local b=box(body,14+(i-1)%per*31,sh+87+math.floor((i-1)/per)*32,24,24,col,12,function() choose(col) end)
+		outline(b,line)
+	end
+	local bottom=sh+87+math.ceil(#colors/per)*32
+	local function apply()
+		if not applyHex() then return end
+		local color=sample.BackgroundColor3
+		self:_dismiss()
+		c:Set(color)
+	end
+	self.Picker={Apply=apply,Choose=choose}
+	chip(body,"Cancel",12,bottom,(sw-8)/2,32,false,self.Accent,function() self:_dismiss() end)
+	chip(body,"Apply",16+sw/2,bottom,(sw-8)/2,32,true,self.Accent,apply)
+	body.CanvasSize=px(0,bottom+39)
+	paint(c.Value)
+end
+local function tooltip(win,target,text)
+	if not text or text=="" then return end
+	local function hide()
+		if win.TipTarget~=target then return end
+		win.TipTarget=nil
+		if win.Tip then win.Tip:Destroy() win.Tip=nil end
+	end
+	local function show()
+		if win.Tip then win.Tip:Destroy() win.Tip=nil end
+		win.TipTarget=target
+		task.delay(win.Options.TooltipDelay or .48,function()
+			if win.Dead or win.TipTarget~=target or not target.Parent or win.Minimized or win.Floating then return end
+			local root=win.Root
+			local pos=target.AbsolutePosition-root.AbsolutePosition
+			local limit=root.AbsoluteSize
+			local w=math.min(250,limit.X-12,Text:GetTextSize(text,12,Enum.Font.GothamMedium,Vector2.new(10000,100)).X+26)
+			local h=measure(text,w-16,12)+10
+			local y=if pos.Y>h+12 then pos.Y-h-7 else pos.Y+target.AbsoluteSize.Y+6
+			local tip=box(root,math.clamp(pos.X,5,limit.X-w-5),math.clamp(y,4,math.max(4,limit.Y-h-4)),w,h,panel,8)
+			tip.Name="Tooltip"
+			tip.ZIndex=25
+			win.Tip=tip
+			outline(tip,line)
+			label(tip,text,8,0,w-16,h,ink,12,false,true,true)
+		end)
+	end
+	target.MouseEnter:Connect(show)
+	target.MouseLeave:Connect(hide)
+	target.InputBegan:Connect(function(i)
+		if i.UserInputType==Enum.UserInputType.Touch then show() elseif pointer(i) then hide() end
+	end)
+	target.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.Touch then hide() end end)
+	target.Destroying:Connect(hide)
+end
+
+local function restack(win)
+	local size=win.Root.AbsoluteSize
+	local bottom=size.Y-12
+	for _,toast in win.Toasts do
+		local card=toast.Card
+		toast.Resize(size.X)
+		bottom-=card.Size.Y.Offset
+		card.Visible=bottom>=4
+		move(win,card,.22,{Position=px(size.X-card.Size.X.Offset-12,bottom)})
+		bottom-=8
+	end
+end
+
+function Window:Notify(title,message,duration)
+	if self.Dead then return end
+	if type(title)=="table" then
+		local o=title
+		title,message,duration=o.Title,o.Message or o.Content,o.Duration
+	end
+	title,message=tostring(title or "Veltara"),tostring(message or "")
+	duration=math.clamp(tonumber(duration) or 4,.5,60)
+	table.insert(self.Inbox,1,{Title=title,Text=message})
+	if #self.Inbox>12 then table.remove(self.Inbox) end
+	self.Unread=self.Modal~="Inbox"
+	if self.BellDot then self.BellDot.Visible=self.Unread end
+	if not self.Unread and not self.Floating then self:_queue() end
+	local size=self.Root.AbsoluteSize
+	local w=math.clamp(size.X-24,112,320)
+	local h=math.min(126,math.max(76,measure(message,w-64,12)+43))
+	local card=box(self.Root,size.X+4,size.Y-h-12,w,h,panel,12)
+	card.Name="Toast"
+	card.ZIndex=15
+	outline(card,self.Accent:Lerp(panel,.54))
+	icon(card,"Bell",10,8,24,24,self.Accent)
+	local heading=label(card,title,42,5,w-85,27,ink,14,true)
+	local content=label(card,message,42,30,w-56,h-41,dim,12,false,false,true)
+	local bar=box(card,12,h-7,w-24,3,line,2)
+	local progress=box(bar,0,0,w-24,3,self.Accent,2)
+	progress.Name="Progress"
+	progress.Size=UDim2.fromScale(1,1)
+	local item={Card=card}
+	local function dismiss()
+		local idx=table.find(self.Toasts,item)
+		if not idx or self.Dead then return end
+		table.remove(self.Toasts,idx)
+		restack(self)
+		move(self,card,.16,{Position=px(self.Root.AbsoluteSize.X+8,card.Position.Y.Offset)},0,function() card:Destroy() end)
+	end
+	item.Dismiss=dismiss
+	local close=chip(card,"×",w-37,6,29,27,false,self.Accent,dismiss)
+	item.Resize=function(width)
+		local nextWidth=math.clamp(width-24,112,320)
+		if nextWidth==w then return end
+		w=nextWidth
+		h=math.clamp(measure(message,w-64,12)+43,76,126)
+		card.Size=px(w,h)
+		heading.Size=px(w-85,27)
+		content.Size=px(w-56,h-41)
+		place(bar,12,h-7,w-24,3)
+		close.Position=px(w-37,6)
+	end
+	table.insert(self.Toasts,1,item)
+	while #self.Toasts>3 do self.Toasts[#self.Toasts].Dismiss() end
+	restack(self)
+	if not self.ReduceMotion then
+		Tween:Create(progress,TweenInfo.new(duration,Enum.EasingStyle.Linear),{Size=UDim2.fromScale(0,1)}):Play()
+	else
+		bar.Visible=false
+	end
+	task.delay(duration,dismiss)
+	return item
+end
+
+function Window:_splash()
+	if self.ReduceMotion or not self.Options.Loading or self.Minimized then return end
+	local s=self.Main.Size
+	local w,h=s.X.Offset,s.Y.Offset
+	local plate=box(self.Main,0,0,w,h,bg,14,nil)
+	plate.Active=true
+	plate.Name="Loading"
+	plate.ZIndex=18
+	local y=math.floor(h/2)
+	logo(plate,self.Options.Logo,w/2-25,y-54,50)
+	label(plate,self.Options.Title or "VELTARA",0,y+4,w,31,ink,17,true,true)
+	local track=box(plate,w/2-73,y+46,146,3,line,2)
+	local progress=box(track,0,0,0,3,self.Accent,2)
+	move(self,progress,.62,{Size=px(146,3)},0,function()
+		if not plate.Parent then return end
+		plate.ClipsDescendants=true
+		move(self,plate,.22,{Size=px(w,0)},0,function() plate:Destroy() end)
+	end)
+end
+
+function Window:SetBlur(enabled)
+	self.Blur=enabled==true
+	if self.Blur and not self.Effect then
+		self.Effect=make("BlurEffect",game:GetService("Lighting"),{Name="VeltaraBlur",Size=0})
+	end
+	if self.Effect then
+		move(self,self.Effect,.18,{Size=if self.Blur and not self.Minimized then 12 else 0})
+	end
+end
+function Window:SetTransparency(value)
+	self.Transparency=math.clamp(value,0,.45)
+	self.Main.BackgroundTransparency=self.Transparency
+end
+local themes={
+	Prism={blue,bg,panel},Midnight={rgb(175,150,255),rgb(17,13,32),rgb(37,29,57)},
+	Lagoon={rgb(82,228,201),rgb(9,23,29),rgb(19,42,48)},Ember={rgb(255,172,106),rgb(30,19,20),rgb(51,34,34)},
+}
+function Window:SetTheme(name)
+	assert(themes[name],"Unknown theme")
+	self.Theme=name
+	self:SetAccent(themes[name][1])
+end
+local Http=game:GetService("HttpService")
+local function controls(win,callback)
+	for _,page in win.Children do
+		for _,tab in page.Children do
+			for _,section in tab.Children do
+				for _,c in section.Children do callback(c,section,tab,page) end
+			end
+		end
+	end
+end
+local function configEntries(win,callback)
+	local counts={}
+	controls(win,function(c,s,t,p)
+		if c.Value==nil or c.Options.Save==false or (c.Kind=="Textbox" and c.Options.Save~=true) then return end
+		local key=tostring(c.Options.Flag or table.concat({p.Options.Title,t.Options.Title,s.Options.Title,c.Kind,c.Options.Title or ""},"/"))
+		counts[key]=(counts[key] or 0)+1
+		callback(c,if counts[key]==1 then key else key.."#"..counts[key])
+	end)
+end
+function Window:ExportConfig()
+	local data={Version=1,Theme=self.Theme,Accent=self.Accent:ToHex(),Gem=self.GemSize,Motion=self.ReduceMotion,
+		Blur=self.Blur,Transparency=self.Transparency,Values={},Keys={}}
+	configEntries(self,function(c,k)
+		local v=c:Get()
+		if c.Kind=="ColorPicker" then v=v:ToHex() elseif c.Kind=="Keybind" then v=v.Name end
+		data.Values[k]=v
+		if c.Kind=="Toggle" then data.Keys[k]=if c.Key then c.Key.Name else "" end
+	end)
+	return Http:JSONEncode(data)
+end
+
+local function keyOf(name)
+	if type(name)~="string" then return nil end
+	local ok,key=pcall(function() return Enum.KeyCode[name] end)
+	return if ok and typeof(key)=="EnumItem" then key else nil
+end
+local function validValue(c,v)
+	local k=c.Kind
+	if k=="Toggle" then return type(v)=="boolean"
+	elseif k=="Textbox" then return type(v)=="string"
+	elseif k=="Slider" then return type(v)=="number" and math.abs(v)<math.huge
+	elseif k=="Dropdown" then return table.find(c.Options.Items,v)~=nil
+	elseif k=="MultiDropdown" and type(v)=="table" then
+		local seen={}
+		for i,x in v do
+			if type(i)~="number" or i>#v or not table.find(c.Options.Items,x) or seen[x] then return false end
+			seen[x]=true
+		end
+		return true
+	end
+	return false
+end
+function Window:ImportConfig(json,silent)
+	local pending={}
+	local ok,data=pcall(function()
+		assert(type(json)=="string" and #json<=100000,"JSON too large")
+		local d=Http:JSONDecode(json)
+		assert(d.Version==1 and type(d.Values)=="table" and type(d.Keys)=="table" and themes[d.Theme]
+			and parseHex(d.Accent) and sizes[d.Gem] and type(d.Motion)=="boolean" and type(d.Blur)=="boolean"
+			and type(d.Transparency)=="number" and d.Transparency>=0 and d.Transparency<=.45,"Invalid preset")
+		configEntries(self,function(c,k)
+			local value=d.Values[k]
+			if value==nil then return end
+			if c.Kind=="ColorPicker" then value=assert(parseHex(value),"Invalid color")
+			elseif c.Kind=="Keybind" then value=assert(keyOf(value),"Invalid key")
+			else assert(validValue(c,value),"Invalid value for "..k) end
+			local key=nil
+			if c.Kind=="Toggle" and c.Options.Keybind~=false and d.Keys[k]~=nil and d.Keys[k]~="" then
+				key=assert(keyOf(d.Keys[k]),"Invalid binding")
+				assert(key~=self.Options.ToggleKey,"Reserved key")
+			end
+			table.insert(pending,{Control=c,Value=value,Key=key})
+		end)
+		return d
+	end)
+	if not ok then return false,"Invalid or incompatible JSON" end
+	self:_dismiss()
+	self.Settings=false
+	self.ReduceMotion=data.Motion
+	self:SetBlur(data.Blur)
+	self:SetTransparency(data.Transparency)
+	for _,entry in pending do
+		local c=entry.Control
+		c.Key=entry.Key
+		c:Set(entry.Value,silent)
+	end
+	self.Theme=data.Theme
+	self.Accent=parseHex(data.Accent)
+	self.GemSize=data.Gem
+	self:_queue()
+	return true
+end
+
+-- Client-local storage survives reloading the UI in this session. JSON is portable.
+function Window:_profiles()
+	local parent=self.Gui.Parent
+	local folder=parent:FindFirstChild("VeltaraProfiles")
+	if not folder then folder=make("Folder",parent,{Name="VeltaraProfiles"}) end
+	local id=self.Options.ConfigId or self.Options.Title or "VeltaraUI"
+	return folder:FindFirstChild(id) or make("Folder",folder,{Name=id})
+end
+function Window:SaveConfig(name)
+	if type(name)~="string" or not name:match("%S") or #name>40 then return false,"Use 1–40 characters" end
+	local ok,json=pcall(self.ExportConfig,self)
+	if not ok or #json>100000 then return false,"Cannot encode preset or exceeds 100 KB" end
+	local folder=self:_profiles()
+	local value=folder:FindFirstChild(name) or make("StringValue",folder,{Name=name})
+	value.Value=json
+	return true
+end
+function Window:LoadConfig(name,silent)
+	local file=self:_profiles():FindFirstChild(name)
+	if not file then return false,"Preset not found" end
+	return self:ImportConfig(file.Value,silent)
+end
+function Window:DeleteConfig(name)
+	local file=self:_profiles():FindFirstChild(name)
+	if not file then return false,"Preset not found" end
+	file:Destroy()
+	return true
+end
+function Window:ListConfigs()
+	local names={}
+	for _,file in self:_profiles():GetChildren() do table.insert(names,file.Name) end
+	table.sort(names)
+	return names
+end
+function Window:OpenConfigs()
+	local pane,w,h=self:_float(nil,340,376,"Config manager")
+	local s=scroll(pane)
+	place(s,0,40,w,h-46)
+	local width=w-28
+	local name=inputBox(s,"Name","Preset name",12,3,width,32)
+	name.Text=self.LastProfile or "Default"
+	local status=label(s,"Session presets  ·  Export JSON to keep a copy",12,41,width,34,dim,12,false,false,true)
+	local json=inputBox(s,"JSON","Paste JSON here",12,126,width,44)
+	local function report(ok,msg)
+		status.TextColor3=if ok then self.Accent else rgb(255,130,148)
+		status.Text=msg
+	end
+	local function showProfiles()
+		local old=s:FindFirstChild("Profiles")
+		if old then old:Destroy() end
+		local entries=self:ListConfigs()
+		local list=box(s,12,226,width,#entries*35,nil)
+		list.Name="Profiles"
+		for i,n in entries do
+			chip(list,n,0,(i-1)*35,width,31,n==name.Text,self.Accent,function()
+				name.Text=n
+				self.LastProfile=n
+				showProfiles()
+			end)
+		end
+		s.CanvasSize=px(0,228+#entries*35)
+	end
+	local function loaded(ok,msg)
+		if ok then self:Notify("Preferences applied","Preset loaded.") else report(false,msg) end
+	end
+	local confirm
+	local size=math.floor((width-12)/3)
+	chip(s,"Save",12,81,size,34,true,self.Accent,function()
+		local ok,msg=self:SaveConfig(name.Text)
+		if ok then self.LastProfile=name.Text showProfiles() end
+		report(ok,msg or "Saved in this session")
+	end)
+	chip(s,"Load",18+size,81,size,34,false,self.Accent,function() loaded(self:LoadConfig(name.Text)) end)
+	chip(s,"Delete",24+2*size,81,size,34,false,self.Accent,function()
+		if confirm~=name.Text then confirm=name.Text report(false,"Press Delete again to confirm") return end
+		local ok,msg=self:DeleteConfig(name.Text)
+		confirm=nil
+		showProfiles()
+		report(ok,msg or "Deleted")
+	end)
+	chip(s,"Export JSON",12,181,width/2-4,34,false,self.Accent,function()
+		json.Text=self:ExportConfig()
+		json:CaptureFocus()
+		json.CursorPosition=#json.Text+1
+		json.SelectionStart=1
+		report(true,"Copy the selected JSON")
+	end)
+	chip(s,"Import JSON",16+width/2,181,width/2-4,34,false,self.Accent,function() loaded(self:ImportConfig(json.Text)) end)
+	showProfiles()
+end
+local function findMatches(win,query)
+	local matches={}
+	query=string.lower(query)
+	local function addResult(name,p,t,s,c)
+		if name and name~="" and string.find(string.lower(name),query,1,true) then
+			table.insert(matches,{Name=name,Page=p,Tab=t,Section=s,Control=c})
+		end
+	end
+	for _,p in win.Children do
+		addResult(p.Options.Title,p)
+		for _,t in p.Children do
+			addResult(t.Options.Title,p,t)
+			for _,s in t.Children do
+				addResult(s.Options.Title,p,t,s)
+				for _,c in s.Children do
+					if not c.Hidden then addResult(c.Options.Title,p,t,s,c) end
+				end
+			end
+		end
+	end
+	return matches
+end
+local function jump(win,match)
+	win:_dismiss()
+	if match.Section then match.Section.Collapsed=false end
+	win.FocusResult=match
+	if match.Tab then match.Tab:Select() else match.Page:Select() end
+end
+local function results(win,parent,width,query,view)
+	local y=2
+	local matches=findMatches(win,query)
+	for _,match in matches do
+		local b=box(parent,6,y,width-16,49,nil,6,function() jump(win,match) end)
+		b.Name=match.Page.Options.Title
+		feedback(win,b)
+		label(b,match.Name,8,2,width-32,23,ink,12,true)
+		local hint=match.Page.Options.Title
+		if match.Tab then hint..=" / "..match.Tab.Options.Title end
+		if match.Control then hint..=" / "..match.Section.Options.Title end
+		label(b,hint,8,24,width-32,19,win.Accent,11)
+		y+=50
+	end
+	if #matches==0 then label(parent,"No matches",8,4,width-20,30,dim,12) end
+	resizeCanvas(parent,width,y,view,0)
+	return matches
+end
+function Window:OpenSearch()
+	local pane,w,h=self:_float(nil,380,365,"Search everything")
+	local input=inputBox(pane,"Query","Page, tab, section or control",12,40,w-24,34)
+	local list=scroll(pane)
+	place(list,4,81,w-8,h-90)
+	local matches
+	local function update()
+		list:ClearAllChildren()
+		matches=results(self,list,w-8,input.Text,h-90)
+	end
+	input:GetPropertyChangedSignal("Text"):Connect(update)
+	input.FocusLost:Connect(function(enter)
+		if enter and matches[1] then jump(self,matches[1]) end
+	end)
+	update()
+	input:CaptureFocus()
+end
+local function focusMatch(win,match)
+	local obj=if match.Control then match.Control.Slot elseif match.Section then match.Section.Card else nil
+	if not obj or not obj.Parent then return end
+	local offset=match.Section.Card.Position.Y.Offset
+	if match.Control then offset+=obj.Position.Y.Offset end
+	win.Scroll.CanvasPosition=Vector2.new(0,math.clamp(offset-10,0,math.max(0,win.Scroll.CanvasSize.Y.Offset-win.Scroll.Size.Y.Offset)))
+	local glow=box(obj,1,0,3,obj.Size.Y.Offset,win.Accent,2)
+	glow.ZIndex=4
+	task.delay(1.4,function()
+		if glow.Parent then move(win,glow,.25,{BackgroundTransparency=1},0,function() glow:Destroy() end) end
+	end)
+end
 local function row(win,p,c,y,w)
 	if c.Hidden then return 0 end
 	local k,o=c.Kind,c.Options
@@ -539,7 +1140,8 @@ local function row(win,p,c,y,w)
 	end
 	local dropdown=k=="Dropdown" or k=="MultiDropdown"
 	local small=k=="Toggle" or k=="ColorPicker"
-	local cw=if small then 36 elseif k=="Slider" then 66 else math.min(132,math.floor(w*.53))
+	local bindable=k=="Toggle" and o.Keybind~=false and Input.KeyboardEnabled
+	local cw=if bindable then 97 elseif small then 36 elseif k=="Slider" then 66 else math.min(132,math.floor(w*.53))
 	local stacked=not small and k~="Slider" and (w<215 or measure(title,w-cw-10)>33)
 	local tw=if stacked then w else w-cw-10
 	local th=measure(title,tw)
@@ -550,8 +1152,23 @@ local function row(win,p,c,y,w)
 	local cy=if stacked then y+hh else y+math.floor((hh-30)/2)
 	local total=hh+(if stacked then 38 else 0)
 	if k=="Toggle" then
-		local b=box(p,x,y,w,hh,nil,nil,function() c:Set(not c.Value) end)
-		local rail=box(b,w-36,(hh-20)/2,36,20,line,10)
+		local offset=if bindable then 61 else 0
+		if bindable then
+			local key=chip(p,if win.Binding==c then "…" elseif c.Key then c.Key.Name else "Bind",cx,cy+2,53,26,win.Binding==c,a,function()
+				win.Binding=if win.Binding==c then nil else c
+				win:_queue()
+			end)
+			key.Name="Bind"
+			tooltip(win,key,"Press a key · Backspace to clear · Esc to cancel")
+		end
+		local b=box(p,x+offset,y,w-offset,hh,nil,nil,function() c:Set(not c.Value) end)
+		if bindable then
+			b.Position=px(x,y)
+			b.Size=px(tw,hh)
+			local target=box(p,x+w-43,y,43,hh,nil,nil,function() c:Set(not c.Value) end)
+			b=target
+		end
+		local rail=box(b,if bindable then 7 else w-36,(hh-20)/2,36,20,line,10)
 		local knob=box(rail,3,3,14,14,ink,7)
 		local function paint(animate)
 			local t=if animate then .18 else 0
@@ -598,53 +1215,21 @@ local function row(win,p,c,y,w)
 			win:_queue()
 		end)
 	elseif dropdown or k=="ColorPicker" then
-		local function toggle()
-			local prev=win.Open
-			win.Open=if prev==c then nil else c
-			if prev and prev~=c and prev.Paint then prev.Paint() end
-			if c.Paint then c.Paint() else win:_queue() end
-		end
+		local b
 		if dropdown then
-			local s=if k=="MultiDropdown" then table.concat(c.Value,", ") else c.Value
-			local b=box(p,cx,cy,cw,30,rgb(36,39,53),7,toggle)
-			outline(b,if win.Open==c then a else line)
+			local value=if k=="MultiDropdown" then table.concat(c.Value,", ") else tostring(c.Value or "")
+			b=box(p,cx,cy,cw,30,rgb(36,39,53),7,function() win:_dropdown(c,b) end)
+			b.Name="Dropdown"
 			feedback(win,b)
-			label(b,if s=="" then "Select..." else s,8,0,cw-28,30,ink,12)
-			icon(b,if win.Open==c then "Right" else "Down",cw-21,0,18,30,a)
+			outline(b)
+			label(b,if value=="" then "Select…" else value,8,0,cw-28,30,ink,12)
+			icon(b,"Down",cw-21,0,18,30,a)
 		else
-			outline(box(p,cx+4,cy+3,32,24,c.Value,7,toggle))
+			b=box(p,cx+4,cy+3,32,24,c.Value,7,function() win:_color(c,b) end)
+			b.Name="Swatch"
+			outline(b)
 		end
-		if win.Open==c then
-			if dropdown then
-				for _,item in o.Items do
-					local multi=k=="MultiDropdown"
-					local selected=if multi then table.find(c.Value,item)~=nil else item==c.Value
-					local n=math.max(36,measure(item,w-20)+12)
-					local option=box(p,x,y+total,w,n-3,if selected then panel:Lerp(a,.22) else line,6,function()
-						if multi then
-							local list=c:Get()
-							local idx=table.find(list,item)
-							if idx then table.remove(list,idx) else table.insert(list,item) end
-							c:Set(list)
-						else
-							if c.Value==item then toggle() else win.Open=nil c:Set(item) end
-						end
-					end)
-					feedback(win,option)
-					label(option,item,8,0,w-16,n-3,if selected then a else ink,13,false,false,true)
-					total+=n
-				end
-			else
-				for i,color in o.Colors or palette do
-					local per=math.max(1,math.floor(w/36))
-					local b=box(p,x+(i-1)%per*36,y+total+math.floor((i-1)/per)*36,30,30,color,15,function()
-						if c.Value==color then toggle() else win.Open=nil c:Set(color) end
-					end)
-					if color==c.Value then outline(b,ink) end
-				end
-				total+=36*math.ceil(#(o.Colors or palette)/math.max(1,math.floor(w/36)))
-			end
-		end
+		c.Anchor=b
 	end
 	if o.Description then
 		local n=measure(o.Description,w,12)
@@ -664,8 +1249,9 @@ local function slideIn(win,pane,cover)
 end
 local function drawSection(win,parent,section,x,w,col)
 	local o=section.Options
-	local card=box(parent,x,0,w,1,panel,12)
+	local card=box(parent,x,0,w,1,themes[win.Theme][3],12)
 	card.Name=o.Title
+	section.Card=card
 	card.ClipsDescendants=true
 	outline(card)
 	make("UIGradient",card,{Color=ColorSequence.new(ink,rgb(214,220,238)),Rotation=75})
@@ -683,6 +1269,8 @@ local function drawSection(win,parent,section,x,w,col)
 		if c.Hidden then continue end
 		local slot=box(card,0,h,w,0,nil)
 		slot.ClipsDescendants=true
+		c.Slot=slot
+		if c.Options.Tooltip then tooltip(win,slot,c.Options.Tooltip) end
 		local item={Slot=slot}
 		local function render()
 			slot:ClearAllChildren()
@@ -786,13 +1374,15 @@ function Window:_settings(l)
 	local cover=box(self.Chrome,0,0,l.W,l.H,bg,14,function() self.Settings=false self:_queue() end)
 	cover.BackgroundTransparency=.26
 	local w=math.min(l.W-12,282)
-	local h=math.min(l.H-12,241)
+	local h=math.min(l.H-12,452)
 	local pane=box(cover,l.W-w-6,math.min(l.Header,l.H-h-6),w,h,panel,12)
 	outline(pane)
 	slideIn(self,pane,cover)
 	local s=scroll(pane)
 	place(s,0,0,w,h)
-	s.CanvasSize=px(0,230)
+	s.CanvasSize=px(0,446)
+	s.CanvasPosition=Vector2.new(0,self.GearScroll or 0)
+	s:GetPropertyChangedSignal("CanvasPosition"):Connect(function() self.GearScroll=s.CanvasPosition.Y end)
 	label(s,"Window settings",14,0,w-60,40,ink,15,true)
 	chip(s,"×",w-42,6,32,30,false,self.Accent,function() self.Settings=false self:_queue() end)
 	label(s,"Gem size",14,38,w-28,22,dim,12)
@@ -808,20 +1398,39 @@ function Window:_settings(l)
 		local b=box(s,14+(i-1)*39,131,30,30,col,15,function() self:SetAccent(col) end)
 		if col==self.Accent then outline(b,ink) end
 	end
-	chip(s,if self.ReduceMotion then "Reduced motion: On" else "Reduced motion: Off",12,179,w-24,36,self.ReduceMotion,self.Accent,function()
+	label(s,"Theme",14,169,w-28,22,dim,12)
+	local tw=math.floor((w-32)/2)
+	for i,n in {"Prism","Midnight","Lagoon","Ember"} do
+		chip(s,n,12+(i-1)%2*(tw+6),196+math.floor((i-1)/2)*37,tw,32,self.Theme==n,themes[n][1],function() self:SetTheme(n) end)
+	end
+	local value=label(s,"",12,272,w-24,23,ink,13)
+	local track=box(s,14,297,w-32,26,nil,nil,function() end)
+	local rail=box(track,0,10,w-32,5,line,3)
+	local fill=box(rail,0,0,0,5,self.Accent,3)
+	local knob=box(track,0,6,13,13,ink,7)
+	local function paint(pos)
+		if pos then self:SetTransparency(.45*math.clamp((pos.X-track.AbsolutePosition.X)/(w-32),0,1)) end
+		local ratio=self.Transparency/.45
+		value.Text="Transparency  ·  "..math.round(self.Transparency*100).."%"
+		fill.Size=px((w-32)*ratio,5)
+		knob.Position=px((w-45)*ratio,6)
+	end
+	paint()
+	track.InputBegan:Connect(function(i) if pointer(i) then paint(i.Position) end end)
+	self:_drag(track,paint)
+	chip(s,if self.Blur then "Blur: On" else "Blur: Off",12,328,tw,32,self.Blur,self.Accent,function()
+		self:SetBlur(not self.Blur)
+		self:_queue()
+	end)
+	chip(s,"Configs",18+tw,328,tw,32,false,self.Accent,function() self:OpenConfigs() end)
+	chip(s,"Search everything",12,366,w-24,32,false,self.Accent,function() self:OpenSearch() end)
+	chip(s,if self.ReduceMotion then "Reduced motion: On" else "Reduced motion: Off",12,404,w-24,32,self.ReduceMotion,self.Accent,function()
 		self.ReduceMotion=not self.ReduceMotion
 		self:_queue()
 	end)
 end
 local function textWidth(s,size)
 	return Text:GetTextSize(s,size,Enum.Font.GothamBold,Vector2.new(10000,100)).X
-end
-
-function Window:Notify(title,message)
-	table.insert(self.Inbox,1,{Title=title,Text=message or ""})
-	if #self.Inbox>12 then table.remove(self.Inbox) end
-	self.Unread=true
-	self:_queue()
 end
 
 local function overlay(win,l)
@@ -873,31 +1482,27 @@ local function drawSidebar(win,l,chrome,sideOld)
 	box(chrome,side,bar,1,h-bar,line)
 	local function populate(query,old)
 		win.Side:ClearAllChildren()
+		if query~="" then results(win,win.Side,side,query,view) return end
 		local y,last=2,nil
 		for _,page in win.Children do
 			local o=page.Options
-			local target=nil
-			if query~="" and not string.find(string.lower(o.Title),query,1,true) then
-				for _,t in page.Children do
-					if string.find(string.lower(t.Options.Title),query,1,true) then target=t break end
-				end
-				if not target then continue end
-			end
 			if not compact and o.Group and o.Group~=last then
 				label(win.Side,string.upper(o.Group),15,y,side-24,28,dim,11,true)
 				last=o.Group
 				y+=28
 			end
 			local active=page==win.Page
-			local name=if target then o.Title.." / "..target.Options.Title else o.Title
+			local name=o.Title
 			local ph=if compact then 40 else math.max(37,measure(name,side-60,14)+10)
 			local b=box(win.Side,10,y,side-20,ph,if active then bg:Lerp(a,.155) else nil,7,function()
 				win.Query=""
-				if target then target:Select() else page:Select() end
+				page:Select()
 			end)
 			b.Name=o.Title
+			if compact then tooltip(win,b,o.Title) end
 			feedback(win,b)
 			if active then
+				if win.Enter then old=math.clamp(old,math.max(0,y+ph-view),y) end
 				local edge=box(b,0,(ph-18)/2,3,18,a,2)
 				if win.Enter and win.LastSideY and query=="" then
 					local goal=edge.Position
@@ -921,7 +1526,7 @@ local function drawSidebar(win,l,chrome,sideOld)
 		local field=box(chrome,12,bar+12,side-24,34,panel,8)
 		outline(field)
 		icon(field,"Search",6,0,20,34,dim)
-		local input=make("TextBox",field,{Name="Search",Text=win.Query,PlaceholderText="Search tabs",
+		local input=make("TextBox",field,{Name="Search",Text=win.Query,PlaceholderText="Search all…",
 			Font=Enum.Font.GothamMedium,TextSize=12,TextColor3=ink,PlaceholderColor3=dim,
 			BackgroundTransparency=1,ClearTextOnFocus=false,ClipsDescendants=true,TextXAlignment=Enum.TextXAlignment.Left})
 		place(input,31,0,side-62,34)
@@ -1038,6 +1643,12 @@ function Window:_draw()
 	local l=Veltara.Layout(size.X,size.Y,if self.Full then size else self.CustomSize,self.Collapsed)
 	local w,h,bar=l.W,l.H,l.Header
 	local a=self.Accent
+	if self.Floating then self:_dismiss() end
+	if self.Tip then self.Tip:Destroy() self.Tip=nil end
+	self.TipTarget=nil
+	self.Main.BackgroundColor3=themes[self.Theme][2]
+	self.Main.BackgroundTransparency=self.Transparency
+	self.BellDot=nil
 	self:_gem()
 	local old=self.Scroll.CanvasPosition.Y
 	local sideOld=self.Side.CanvasPosition.Y
@@ -1055,6 +1666,7 @@ function Window:_draw()
 	local pos=self.Pos or (size-Vector2.new(w,h))/2
 	place(self.Main,math.clamp(pos.X,0,math.max(0,size.X-w)),math.clamp(pos.Y,0,math.max(0,size.Y-h)),w,h)
 	self.Rest=self.Main.Position
+	if not self.Started then self:_splash() end
 	if not self.Started and not self.ReduceMotion and not self.Minimized then
 		self.Intro=true
 		self.Scale.Scale=.965
@@ -1075,13 +1687,18 @@ function Window:_draw()
 		b.Name=name
 		feedback(self,b,if name=="Close" then rgb(255,108,134) else a)
 		icon(b,name,0,0,33,34,if mark then a else dim)
-		if name=="Bell" and self.Unread then box(b,23,6,6,6,a,4) end
+		tooltip(self,b,if name=="Minus" then "Minimize" elseif name=="Bell" then "Notifications" else name)
+		if name=="Bell" then
+			self.BellDot=box(b,23,6,6,6,a,4)
+			self.BellDot.Visible=self.Unread==true
+		end
 	end
 	tool("Close",function() self.Modal="Close" self.Settings=false self:_queue() end)
 	if w>=420 then tool("Expand",function() self.Full=not self.Full self.Pos=nil self:_queue() end,self.Full) end
 	tool("Minus",function() self:Minimize() end)
 	tool("Settings",function() self.Modal=nil self.Settings=not self.Settings self:_queue() end,self.Settings)
 	if w>=360 then tool("Bell",function() self.Modal="Inbox" self.Unread=false self.Settings=false self:_queue() end,self.Unread) end
+	if l.Side<100 or h<390 then tool("Search",function() self:OpenSearch() end) end
 	if l.Side>0 then tool("Sidebar",function() self.Collapsed=not self.Collapsed self:_queue() end,self.Collapsed) end
 	local drag=box(head,0,0,right,bar,nil,nil,function() end)
 	self:_drag(drag,function(_,delta)
@@ -1095,7 +1712,7 @@ function Window:_draw()
 	local title=self.Options.Title or "VELTARA  02"
 	local tw=math.min(right-53,textWidth(title,16)+6)
 	label(drag,title,52,0,tw,bar,ink,15,true)
-	if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v2.3",tw+60,0,right-tw-68,bar,dim,13) end
+	if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v2.4",tw+60,0,right-tw-68,bar,dim,13) end
 	box(chrome,0,bar-1,w,1,line)
 	drawSidebar(self,l,chrome,sideOld)
 	local page=self.Page
@@ -1141,7 +1758,10 @@ function Window:_draw()
 	end
 	self.PrevSide,self.PrevWidth=l.Side,w
 	resizeCanvas(self.Scroll,l.Body,height,l.View,old)
-	if self.Enter and not self.ReduceMotion then
+	if self.FocusResult then
+		focusMatch(self,self.FocusResult)
+		self.FocusResult=nil
+	elseif self.Enter and not self.ReduceMotion then
 		for i,card in self.Scroll:GetChildren() do
 			if card:IsA("Frame") and card.Position.Y.Offset<l.View then
 				local dest=card.Position
@@ -1188,6 +1808,11 @@ function Veltara:CreateWindow(options)
 	self.Query=""
 	self.Enter=true
 	self.Inbox={}
+	self.Toasts={}
+	self.Theme=options.Theme or "Prism"
+	assert(themes[self.Theme],"Unknown theme")
+	self.Accent=options.Accent or themes[self.Theme][1]
+	self.Transparency=math.clamp(options.Transparency or .045,0,.45)
 	self.Gui=make("ScreenGui",options.Parent or Players.LocalPlayer:WaitForChild("PlayerGui"),{
 		Name="VeltaraUI",ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets,ResetOnSpawn=false,
 		DisplayOrder=options.DisplayOrder or 10,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
@@ -1195,7 +1820,8 @@ function Veltara:CreateWindow(options)
 	self.Root.Size=UDim2.fromScale(1,1)
 	self.Main=box(self.Root,0,0,1,1,bg,14)
 	self.Scale=make("UIScale",self.Main,{Scale=1})
-	self.Main.BackgroundTransparency=math.clamp(options.Transparency or .045,0,.45)
+	self.Main.BackgroundTransparency=self.Transparency
+	self:SetBlur(options.Blur)
 	outline(self.Main,line)
 	self.Side=scroll(self.Main)
 	self.Side.Name="Pages"
@@ -1235,18 +1861,29 @@ function Veltara:CreateWindow(options)
 		end
 	end)
 	connect(Input.InputBegan,function(i,processed)
-		if i.UserInputType~=Enum.UserInputType.Keyboard or Input:GetFocusedTextBox() then return end
+		if i.UserInputType~=Enum.UserInputType.Keyboard then return end
+		if Input:GetFocusedTextBox() and i.KeyCode~=Enum.KeyCode.Escape then return end
+		if self.Floating then
+			if i.KeyCode==Enum.KeyCode.Escape then self:_dismiss() end
+			return
+		end
 		if self.Binding then
 			local c=self.Binding
 			self.Binding=nil
-			if i.KeyCode~=Enum.KeyCode.Escape then c:Set(i.KeyCode) end
+			if i.KeyCode~=Enum.KeyCode.Escape and i.KeyCode~=options.ToggleKey then
+				if c.Kind=="Toggle" then
+					c:SetKeybind(if i.KeyCode==Enum.KeyCode.Backspace then nil else i.KeyCode)
+				else c:Set(i.KeyCode) end
+			end
 			self:_queue()
 		elseif not processed then
+			if not self.Minimized and i.KeyCode==Enum.KeyCode.K and (Input:IsKeyDown(Enum.KeyCode.LeftControl) or Input:IsKeyDown(Enum.KeyCode.RightControl)) then self:OpenSearch() return end
 			if i.KeyCode==options.ToggleKey then self:Minimize(not self.Minimized) return end
 			for _,page in self.Children do
 				for _,tab in page.Children do
 					for _,section in tab.Children do
 						for _,c in section.Children do
+							if c.Kind=="Toggle" and c.Key==i.KeyCode then c:Set(not c.Value) end
 							if c.Kind=="Keybind" and c.Value==i.KeyCode and c.Options.OnPressed then task.spawn(c.Options.OnPressed) end
 						end
 					end
@@ -1257,11 +1894,13 @@ function Veltara:CreateWindow(options)
 	connect(self.Root:GetPropertyChangedSignal("AbsoluteSize"),function()
 		if self.Drag and self.Drag.Finish then self.Drag.Finish() end
 		self.Pos=nil
+		restack(self)
 		self.Drag=nil
 		self:_queue()
 	end)
 	connect(self.Gui.Destroying,function()
 		self.Dead=true
+		if self.Effect then self.Effect:Destroy() self.Effect=nil end
 		for _,c in self.Connections do c:Disconnect() end
 	end)
 	self:_queue()

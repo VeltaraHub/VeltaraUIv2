@@ -21,11 +21,22 @@ return function(lib)
 		section:SetCollapsed(false)
 		task.wait(.32)
 		assert(w.Scroll.Player==card and card.Size==initial and neighbor.Position==start,"interrupted collapse")
-		w.Open=list
-		list.Paint()
+		w:_dropdown(list,list.Anchor)
+		local pane=w.Floating.Panel
 		task.wait(.3)
-		assert(card.Size.Y.Offset>initial.Y.Offset and neighbor.Position.Y.Offset>start.Y.Offset,"dropdown space")
-		w.Open=nil
+		assert(w.Open==list and w.Floating.Parent==w.Root,"dropdown layer")
+		assert(card.Size==initial and neighbor.Position==start,"floating dropdown moved sections")
+		pane.Filter.Text="aRd"
+		task.wait()
+		assert(pane.Options:FindFirstChild("Hard") and not pane.Options:FindFirstChild("Easy") and not pane.Options:FindFirstChild("Normal"),"case-insensitive filter")
+		pane.Filter.Text="["
+		task.wait()
+		assert(not pane.Options:FindFirstChild("Hard"),"literal search")
+		pane.Filter.Text=""
+		task.wait()
+		assert(pane.Options:FindFirstChild("Easy") and pane.Options:FindFirstChild("Normal") and pane.Options:FindFirstChild("Hard"),"clear filter")
+		w:_dismiss()
+		assert(not pane.Parent and not w.Open and not w.Floating,"dropdown cleanup")
 		list:Set("Hard")
 		task.wait(.3)
 		assert(card.Size==initial and neighbor.Position==start,"dropdown close")
@@ -52,5 +63,5 @@ return function(lib)
 	end)
 	w:Destroy()
 	assert(ok,reason)
-	return "PASS: live reflow, interrupted transitions, tabs, Gem and reduced motion"
+	return "PASS: live reflow, floating dropdown search, interrupted transitions, tabs, Gem and reduced motion"
 end

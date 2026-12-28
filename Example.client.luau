@@ -2,7 +2,13 @@
 local VeltaraUI = require(game:GetService("ReplicatedStorage"):WaitForChild("VeltaraUI"))
 local window = VeltaraUI:CreateWindow({
 	Title = "VeltaraHub",
-	Subtitle = "Prism Blue  ·  v2.3",
+	Subtitle = "Prism Blue  ·  v2.4",
+	ConfigId = "PrismGallery",
+	Loading = true,
+	TooltipDelay = .45,
+	Theme = "Prism",
+	Transparency = .06,
+	Blur = false,
 	ToggleKey = Enum.KeyCode.RightShift,
 	-- Logo = "rbxassetid://YOUR_UPLOADED_IMAGE_ID",
 	-- Defaults: Accent = Color3.fromRGB(96,180,255), GemSize = "Small"
@@ -18,13 +24,17 @@ local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Dashboard",
 		Subtitle="Prism Blue  ·  Component gallery",Badge="VELTARA HUB"}})
 local overview=home:CreateTab({Title="Overview"})
 local quick=overview:CreateSection({Title="Quick settings",Icon="Controls"})
-local notifications=quick:CreateToggle({Title="Notifications",Default=true,Callback=log("Notifications")})
+local notifications=quick:CreateToggle({Title="Notifications",Default=true,Flag="demo.notifications",
+	Keybind=Enum.KeyCode.G,Tooltip="Press G to toggle demo notifications. Click the key to rebind.",Callback=log("Notifications")})
 quick:CreateButton({Title="Test notification",Callback=function()
-	if notifications:Get() then window:Notify("Prism Blue","Your demo notification is here.") end
+	if notifications:Get() then
+		window:Notify({Title="Prism Blue",Message="This preview closes after four seconds.",Duration=4})
+	end
 end})
+quick:CreateButton({Title="Search all controls",Tooltip="Ctrl + K",Callback=function() window:OpenSearch() end})
 quick:CreateButton({Title="Minimize to Gem",Callback=function() window:Minimize() end})
 local about=overview:CreateSection({Title="Welcome",Icon="Info"})
-about:CreateParagraph({Title="Click the gear to change the accent or Gem size. Drag the header or the Gem to reposition it."})
+about:CreateParagraph({Title="Open the gear for themes, transparency, blur and Gem size. Try Interface → Appearance to mix an accent or save a preset."})
 about:CreateLabel({Title="Right Shift toggles the window on PC."})
 
 local event=window:CreatePage({Title="Event",Group="Game",Icon="Star"})
@@ -53,10 +63,11 @@ items:CreateToggle({Title="Auto purchase",Callback=log("Purchase")})
 items:CreateSlider({Title="Star budget",Min=0,Max=100,Default=65,Suffix="%",Callback=log("Budget")})
 
 local wish=rewards:CreateSection({Title="Santa’s Wish"})
-wish:CreateMultiDropdown({Title="Wish ore",Items={"Ancientite","Moonstone","Quartz","Eclipse crystal"},Default={"Quartz"},Callback=log("Ores")})
+wish:CreateMultiDropdown({Title="Wish ore",Items={"Ancientite","Moonstone","Quartz","Eclipse crystal","Rose quartz","Star sapphire","Sunstone","Opal","Amethyst"},
+	Default={"Quartz"},Tooltip="Search for quartz and select multiple ores.",Callback=log("Ores")})
 wish:CreateToggle({Title="Notify when ready",Default=true,Callback=log("Wish")})
 local daily=rewards:CreateSection({Title="Daily Gifts"})
-daily:CreateTextbox({Title="Reminder",Placeholder="Enter message",Callback=log("Reminder")})
+daily:CreateTextbox({Title="Reminder",Placeholder="Enter message",Save=true,Tooltip="Included in exported presets.",Callback=log("Reminder")})
 daily:CreateButton({Title="View shop",Callback=function() shop:Select() end})
 local order=shop:CreateSection({Title="Order details"})
 local amount=order:CreateSlider({Title="Quantity",Min=1,Max=20,Step=1,Default=3,Callback=log("Units")})
@@ -98,8 +109,12 @@ for col=1,2 do
 	end
 end
 local theme=style:CreateSection({Title="Theme"})
-theme:CreateColorPicker({Title="Accent",Callback=function(color) window:SetAccent(color) end})
+theme:CreateColorPicker({Title="Accent",Tooltip="Drag to preview a color or paste a HEX value. Press Apply to confirm.",
+	Callback=function(color) window:SetAccent(color) end})
 theme:CreateDropdown({Title="Gem size",Items={"Small","Medium","Large"},Callback=function(size) window:SetGemSize(size) end})
+local presets=style:CreateSection({Title="Presets",Icon="Layers",Column=2})
+presets:CreateParagraph({Title="Named presets last for this session. Export JSON to keep a copy for later."})
+presets:CreateButton({Title="Manage presets",Callback=function() window:OpenConfigs() end})
 local info=style:CreateSection({Title="Component API"})
 local note=info:CreateParagraph({Title="Controls can be updated with Set, read with Get, or hidden with SetVisible."})
 info:CreateToggle({Title="Show hint",Default=true,Callback=function(v) note:SetVisible(v) end})
