@@ -1,4 +1,5 @@
 -- Luau | build-web.luau | Lune 0.11.2 | VeltaraUI distribution
+require("./bundle")
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")

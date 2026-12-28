@@ -1,5 +1,6 @@
 -- Luau | build.luau | Lune 0.11.2 | Local Studio packages
 local r=require("@lune/roblox")
+require("./bundle")
 local fs=require("@lune/fs")
 local luau=require("@lune/luau")
 local game=r.Instance.new("DataModel")

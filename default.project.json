@@ -1,0 +1,18 @@
+{
+  "name": "VeltaraUI",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "VeltaraUI": {
+        "$path": "VeltaraUI.luau"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "VeltaraDemo": {
+          "$path": "Example.client.luau"
+        }
+      }
+    }
+  }
+}

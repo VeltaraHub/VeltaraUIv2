@@ -2,10 +2,11 @@
 local VeltaraUI = require(game:GetService("ReplicatedStorage"):WaitForChild("VeltaraUI"))
 local window = VeltaraUI:CreateWindow({
 	Title = "VeltaraHub",
-	Subtitle = "Prism Blue  ·  v2.4.1",
+	Subtitle = "Prism Blue  ·  v2.7",
 	ConfigId = "PrismGallery",
 	AutoSave = true,
 	Loading = true,
+	Skeleton = true,
 	TooltipDelay = .45,
 	Theme = "Prism",
 	Transparency = .06,
@@ -22,21 +23,25 @@ end
 
 local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Dashboard",
 	Banner={Title="Welcome back, "..game:GetService("Players").LocalPlayer.DisplayName,
-		Subtitle="Prism Blue  ·  Component gallery",Badge="VELTARA HUB"}})
+		Subtitle="Prism Blue  ·  Component gallery",Badge="VELTARA HUB",LiveStats=true,
+		Changelog={"2.7  ·  Live dashboard and interactive demos","2.6  ·  Personalization and profile management","2.5  ·  Dynamic controls and dialogs"},
+		Credits={"VeltaraHub  ·  Prism Blue"},
+		-- DiscordInvite = "YOUR_INVITE_CODE",
+	}})
 local overview=home:CreateTab({Title="Overview"})
 local quick=overview:CreateSection({Title="Quick settings",Icon="Controls"})
 local notifications=quick:CreateToggle({Title="Notifications",Default=true,Flag="demo.notifications",
 	Keybind=Enum.KeyCode.G,Tooltip="Press G to toggle demo notifications. Click the key to rebind.",Callback=log("Notifications")})
 quick:CreateButton({Title="Test notification",Callback=function()
 	if notifications:Get() then
-		window:Notify({Title="Prism Blue",Message="This preview closes after four seconds.",Duration=4})
+		window:Notify({Title="Prism Blue",Type="Success",Icon="Check",Message="This preview closes after four seconds.",Duration=4})
 	end
 end})
 quick:CreateButton({Title="Search all controls",Tooltip="Ctrl + K",Callback=function() window:OpenSearch() end})
 quick:CreateButton({Title="Minimize to Gem",Callback=function() window:Minimize() end})
 local about=overview:CreateSection({Title="Welcome",Icon="Info"})
 about:CreateParagraph({Title="Open the gear for themes, transparency, blur and Gem size. Try Interface → Appearance to mix an accent or save a preset."})
-about:CreateLabel({Title="Right Shift toggles the window on PC."})
+about:CreateLabel({Title="Right Shift toggles the window by default. Try Interface → Playground for the new controls."})
 
 local event=window:CreatePage({Title="Event",Group="Game",Icon="Star"})
 local winter=event:CreateTab({Title="Winter"})
@@ -97,6 +102,13 @@ local controls=window:CreatePage({Title="Controls",Icon="Controls"}):CreateTab({
 controls:CreateSection({Title="Keyboard"}):CreateKeybind({Title="Toggle health",Default=Enum.KeyCode.H,Callback=log("Key"),
 	OnPressed=function() health:Set(not health:Get()) end})
 controls:CreateSection({Title="Touch"}):CreateButton({Title="Toggle health",Callback=function() health:Set(not health:Get()) end})
+local modes=controls:CreateSection({Title="Shortcut modes",FullWidth=true})
+for _,entry in {{"Hold",Enum.KeyCode.J},{"Toggle",Enum.KeyCode.K},{"Always",Enum.KeyCode.L}} do
+	local mode=entry[1]
+	local badge=modes:CreateBadge({Title=mode,Text=if mode=="Always" then "On" else "Off"})
+	modes:CreateKeybind({Title=mode.." shortcut",Mode=mode,Default=entry[2],
+		Callback=function(active) badge:SetText(if active then "On" else "Off") end})
+end
 local interface=window:CreatePage({Title="Interface",Group="System",Icon="Layers"})
 local style=interface:CreateTab({Title="Appearance"})
 local icons=interface:CreateTab({Title="Icons"})
@@ -114,11 +126,54 @@ theme:CreateColorPicker({Title="Accent",Tooltip="Drag to preview a color or past
 	Callback=function(color) window:SetAccent(color) end})
 theme:CreateDropdown({Title="Gem size",Items={"Small","Medium","Large"},Callback=function(size) window:SetGemSize(size) end})
 local presets=style:CreateSection({Title="Presets",Icon="Layers",Column=2})
-presets:CreateParagraph({Title="Check autosave status in Configs. Named presets last for this session."})
+presets:CreateParagraph({Title="Check storage in Configs. Save a profile, select it for autoload, or restore a backup."})
 presets:CreateButton({Title="Manage presets",Callback=function() window:OpenConfigs() end})
 local info=style:CreateSection({Title="Component API"})
 local note=info:CreateParagraph({Title="Controls can be updated with Set, read with Get, or hidden with SetVisible."})
 info:CreateToggle({Title="Show hint",Default=true,Callback=function(v) note:SetVisible(v) end})
+local playground=interface:CreateTab({Title="Playground"})
+local editor=playground:CreateSection({Title="Preview settings",Icon="Controls"})
+local result=playground:CreateSection({Title="Live preview",Icon="Display"})
+local meter=result:CreateProgressBar({Title="Intensity",Default=65})
+local readout=result:CreateStatusBadge({Title="Selection",Text="None"})
+local colorNote=result:CreateLabel({Title="Opacity  ·  80%"})
+local intensity=editor:AddSlider({Name="Intensity",Range={0,100},CurrentValue=65,Increment=1,
+	Suffix="%",Save=false,Tooltip="Click the number to type a value."})
+intensity:OnChanged(function(value) meter:Set(value) end)
+editor:AddInput({Title="Set intensity",Placeholder="0–100",Numeric=true,Finished=true,
+	Callback=function(text) if tonumber(text) then intensity:SetValue(tonumber(text)) end end})
+editor:CreateColorPicker({Title="Preview color",AllowAlpha=true,Alpha=.8,Save=false,
+	Callback=function(color,alpha)
+		meter:SetColor(window.Accent:Lerp(color,alpha))
+		colorNote:SetText("Opacity  ·  "..math.round(alpha*100).."%")
+	end})
+local groups={Day={"Dawn","Noon","Sunset"},Night={"Moonrise","Midnight","Stars"}}
+local group=editor:CreateSegmentedControl({Title="Collection",Items={"Day","Night"},Save=false})
+local scene=editor:CreateDropdown({Title="Scene",Items=groups.Day,AllowNull=true,MaxVisible=2,Searchable=true,Save=false})
+group:OnChanged(function(name) scene:Refresh(groups[name],true) end)
+local apply=result:CreateButton({Title="Apply preview",Locked=true,LockReason="Choose a scene first.",
+	Callback=function()
+		local name=scene:Get()
+		if not name then return end
+		window:Dialog({Title="Apply "..name.."?",Description="Preview only. Your game settings will stay unchanged.",
+			Buttons={"Cancel",{Title="Apply",Callback=function()
+				if notifications:Get() then window:Notify({Type="Success",Title=name,Message="Preview applied."}) end
+			end}}})
+	end})
+scene:OnChanged(function(name)
+	readout:SetText(name or "None")
+	apply:SetLocked(name==nil,"Choose a scene first.")
+	apply:SetTitle(if name then "Apply "..name else "Apply preview")
+end)
+local messages=playground:CreateSection({Title="Notification styles",FullWidth=true})
+local kind=messages:CreateSegmented({Title="Type",Items={"Info","Success","Warning","Error"},Save=false})
+messages:CreateButton({Title="Preview toast",Callback=function()
+	if notifications:Get() then
+		window:Notify({Title=kind:Get(),Type=kind:Get(),Message="Example notification",Duration=3})
+	else
+		window:Dialog({Title="Notifications off",Description="Enable Notifications on the dashboard to preview toasts."})
+	end
+end})
 local access=window:CreatePage({Title="Access",Icon="Check"}):CreateTab({Title="Text"})
 access:CreateSection({Title="Long labels"}):CreateToggle({Title="Tampilkan pemberitahuan ketika hadiah musiman sudah tersedia",Description="Contoh teks panjang yang membungkus mengikuti lebar layar.",Callback=log("Long label")})
 access:CreateSection({Title="Navigation"}):CreateButton({Title="Back to Winter",Callback=function() winter:Select() end})

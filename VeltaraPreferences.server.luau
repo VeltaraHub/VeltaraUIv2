@@ -15,7 +15,10 @@ local function flush(entry)
 	entry.busy=true
 	local value=entry.value
 	local ok=pcall(function()
-		store:UpdateAsync(entry.key,function() return value end)
+		store:UpdateAsync(entry.key,function(previous)
+			local backup=if type(previous)=="table" then previous.Active else previous
+			return {Active=value,Backup=if type(backup)=="string" and #backup<=500000 then backup else nil}
+		end)
 	end)
 	if ok and entry.value==value then entry.dirty=false end
 	entry.busy=false
@@ -30,7 +33,7 @@ local function finish(entry)
 	until os.clock()>=deadline
 end
 
-remote.OnServerInvoke=function(player,id,json)
+remote.OnServerInvoke=function(player,id,json,backup)
 	local slot=slots[id]
 	if not slot or player.Parent~=Players then return false end
 	local key="u"..player.UserId.."_"..slot
@@ -42,7 +45,11 @@ remote.OnServerInvoke=function(player,id,json)
 		local ok,value=pcall(function() return store:GetAsync(key) end)
 		entry.loading=false
 		if not ok then entry.failed=true return false end
-		entry.value=value
+		if type(value)=="table" then
+			entry.value,entry.backup=value.Active,value.Backup
+		else
+			entry.value=value
+		end
 	end
 	if entry.player~=player or entry.loading or entry.failed or entry.closed then return false end
 	-- Limit remote traffic, with room for a final flush when a window closes.
@@ -50,10 +57,11 @@ remote.OnServerInvoke=function(player,id,json)
 	if now>=(entry.reset or 0) then entry.reset=now+1 entry.requests=0 end
 	entry.requests+=1
 	if entry.requests>8 then return false end
-	if json==nil then return true,entry.value end
-	if type(json)~="string" or #json>100000 then return false end
+	if json==nil then return true,if backup==true then entry.backup else entry.value end
+	if type(json)~="string" or #json>500000 then return false end
 	local ok,data=pcall(Http.JSONDecode,Http,json)
 	if not ok or type(data)~="table" or data.Version~=1 or type(data.Values)~="table" or type(data.Keys)~="table" then return false end
+	if entry.value~=json then entry.backup=entry.value end
 	entry.value=json
 	entry.dirty=true
 	return true
