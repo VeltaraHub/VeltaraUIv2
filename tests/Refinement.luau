@@ -18,7 +18,7 @@ return function(lib)
 		assert(primary.Card:FindFirstChildOfClass("UIStroke"),"missing default border")
 		assert(flat.Card.BackgroundTransparency==1,"flat surface")
 		assert(not subtle.Card:FindFirstChildOfClass("UIStroke") and subtle.Card.BackgroundTransparency<1,"subtle surface")
-		local field=assert(name.Slot:FindFirstChildOfClass("TextBox"))
+		local field=assert(name.Slot:FindFirstChildWhichIsA("TextBox",true))
 		local initialAnchor=assert(choice.Anchor)
 		local card=primary.Card
 		local tabs
@@ -28,6 +28,7 @@ return function(lib)
 		local marker=assert(tabs:FindFirstChild("Indicator"))
 		local original=marker.Position
 		local edge=w.Side:FindFirstChild("PrismIndicator")
+		if edge then assert(not edge:FindFirstChildWhichIsA("Frame",true),"sidebar selection has an extra stripe") end
 		local edgeStart=edge and edge.Position
 		if w.Side.Visible then assert(edge,"missing desktop selection") end
 		toggle:SetVisible(false)
@@ -40,7 +41,7 @@ return function(lib)
 		toggle:Set(true)
 		hint:SetText("Changed")
 		task.wait(.1)
-		assert(primary.Card==card and field.Parent==name.Slot and field.Text=="draft","draft lost on sibling changes")
+		assert(primary.Card==card and field:IsDescendantOf(name.Slot) and field.Text=="draft","draft lost on sibling changes")
 		assert(choice.Anchor==initialAnchor,"dropdown anchor rebuilt")
 		assert(math.abs(w.Scroll.CanvasPosition.Y-scroll)<=1,"scroll jumped")
 		second:Select()

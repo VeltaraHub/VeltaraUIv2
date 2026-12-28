@@ -4677,10 +4677,6 @@ local function drawSidebar(win,l,chrome,sideOld)
 		marker=box(win.Side,9,0,side-18,38,sidebar:Lerp(a,.12),7)
 		marker.Name="PrismIndicator"
 		marker.Visible=false
-		local edge=box(marker,0,0,3,16,a,1)
-		edge.Position=UDim2.new(0,0,.5,-8)
-		local tip=box(edge,1,12,3,7,a,1)
-		tip.Rotation=-32
 		local y,last=2,nil
 		for _,page in win.Children do
 			local o=page.Options
@@ -4736,7 +4732,7 @@ local function drawSidebar(win,l,chrome,sideOld)
 	end
 	if footer then
 		box(chrome,14,h-60,side-28,1,line)
-		label(chrome,win.Options.Footer or "Prism Blue",16,h-54,side-30,22,a,13,true)
+		label(chrome,win.Options.Footer or "VeltaraUI",16,h-54,side-30,22,a,13,true)
 		label(chrome,win.Options.FooterText or Players.LocalPlayer.DisplayName,16,h-32,side-30,19,dim,12)
 	end
 end
@@ -4978,7 +4974,7 @@ function Window:_draw()
 		local title=self.Options.Title or "VELTARA  02"
 		local tw=math.min(right-53,textWidth(title,16)+6)
 		label(drag,title,52,0,tw,bar,ink,15,true)
-		if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v3.0",tw+60,0,right-tw-68,bar,dim,13) end
+		if right-tw>166 then label(drag,self.Options.Subtitle or "VeltaraUI  ·  v3.0",tw+60,0,right-tw-68,bar,dim,13) end
 		box(chrome,0,bar-1,w,1,line)
 		drawSidebar(self,l,chrome,sideOld)
 		if not self.Full and size.X>=620 and size.Y>=410 then
@@ -5076,6 +5072,7 @@ end
 -- Runtime
 function Veltara:CreateWindow(options)
 	options=table.clone(options or {})
+	options.GemSnap=options.GemSnap==true
 	options.Title=options.Title or options.Name
 	options.Subtitle=options.Subtitle or options.SubTitle
 	options.ConfigId=options.ConfigId or options.Title or "VeltaraUI"
@@ -5089,12 +5086,12 @@ function Veltara:CreateWindow(options)
 	self.Modifiers=modifiers
 	self.Flags={}
 	self.UndoStack={}
-	self.MinimizeMode=options.MinimizeMode or "Gem"
-	self.SliderStyle=options.SliderStyle or "Classic"
+	self.MinimizeMode=options.MinimizeMode or "Widget"
+	self.SliderStyle=options.SliderStyle or "Ticks"
 	self.CornerStyle=options.CornerStyle or "Soft"
-	self.Density=options.Density or "Compact"
+	self.Density=options.Density or "Comfortable"
 	self.RowHeight=({Compact=34,Comfortable=40,Spacious=48})[self.Density] or 34
-	self.Font=if fonts[options.Font] then options.Font else "Gotham"
+	self.Font=if fonts[options.Font] then options.Font else "SourceSans"
 	self.UIScale=math.clamp(options.UIScale or options.Scale or 1,.75,1.4)
 	self.AnimationSpeed=math.clamp(options.AnimationSpeed or 1,.5,2)
 	self.SidebarWidth=if options.SidebarWidth then math.clamp(options.SidebarWidth,128,280) else nil
@@ -5103,7 +5100,7 @@ function Veltara:CreateWindow(options)
 	self.Enter=true
 	self.Inbox={}
 	self.Toasts={}
-	self.Theme=options.Theme or "Prism"
+	self.Theme=options.Theme or "Obsidian"
 	assert(themes[self.Theme],"Unknown theme")
 	paletteFor(self)
 	self.Accent=options.Accent or themes[self.Theme][1]
@@ -5117,7 +5114,7 @@ function Veltara:CreateWindow(options)
 	make("UICorner",self.Main,{CornerRadius=UDim.new(0,14)})
 	self.Scale=make("UIScale",self.Main,{Scale=1})
 	self.Main.BackgroundTransparency=self.Transparency
-	self:SetBlur(options.Blur)
+	self:SetBlur(options.Blur~=false)
 	outline(self.Main,line)
 	self.Side=scroll(self.Main)
 	self.Side.Name="Pages"
@@ -5261,20 +5258,17 @@ return library
 end)()
 local window = VeltaraUI:CreateWindow({
 	Title = "VeltaraHub",
-	Subtitle = "Prism Blue  ·  v3.0",
-	GemSnap = true,
+	Subtitle = "VeltaraUI  ·  v3.0",
 	RememberGemPosition = true,
 	ConfigId = "PrismGallery",
 	AutoSave = true,
 	Loading = true,
 	Skeleton = true,
 	TooltipDelay = .45,
-	Theme = "Prism",
 	Transparency = .06,
-	Blur = false,
 	ToggleKey = Enum.KeyCode.RightShift,
 	-- Logo = "rbxassetid://YOUR_UPLOADED_IMAGE_ID",
-	-- Defaults: Accent = Color3.fromRGB(96,180,255), GemSize = "Small"
+	-- Optional: Theme = "Prism", MinimizeMode = "Gem", GemSize = "Small"
 })
 local function log(name)
 	return function(value)
@@ -5291,7 +5285,7 @@ local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Dashboard",
 	Banner={Title="Welcome back, "..game:GetService("Players").LocalPlayer.DisplayName,
 		Subtitle="Component gallery",LiveStats=true,
 		Changelog={"3.0  ·  Slider gallery, command palette and FPS widget","2.8  ·  Magnetic Gem and section styles"},
-		Credits={"VeltaraHub  ·  Prism Blue"},
+		Credits={"VeltaraHub  ·  VeltaraUI"},
 		-- DiscordInvite = "YOUR_INVITE_CODE",
 	}})
 local overview=home:CreateTab({Title="Overview"})
@@ -5307,8 +5301,8 @@ quick:CreateButton({Title="Open command palette",Tooltip="Ctrl + K",Callback=fun
 quick:CreateButton({Title="Explore sliders",Callback=function() sliders:Select() end})
 quick:CreateButton({Title="Show FPS widget",Callback=showWidget})
 quick:CreateButton({Title="Minimize to Gem",Callback=function() window:SetMinimizeMode("Gem") window:Minimize() end})
-local about=overview:CreateSection({Title="Try the Gem",Icon="Info",Style="Flat"})
-about:CreateParagraph({Title="Minimize, then drag the Gem to an edge."})
+local about=overview:CreateSection({Title="Try the widget",Icon="Info",Style="Flat"})
+about:CreateParagraph({Title="Minimize, then drag the FPS widget to reposition it."})
 about:CreateLabel({Title="Tap the Gem or FPS widget to return. Right Shift also reopens the window."})
 
 local event=window:CreatePage({Title="Event",Group="Game",Icon="Star"})
@@ -5422,7 +5416,7 @@ for col=1,2 do
 	end
 end
 local theme=style:CreateSection({Title="Theme"})
-theme:CreateColorPicker({Title="Accent",Tooltip="Drag to preview a color or paste a HEX value. Press Apply to confirm.",
+theme:CreateColorPicker({Title="Accent",Default=window.Accent,Tooltip="Drag to preview a color or paste a HEX value. Press Apply to confirm.",
 	Callback=function(color) window:SetAccent(color) end})
 theme:CreateDropdown({Title="Gem size",Items={"Small","Medium","Large"},Callback=function(size) window:SetGemSize(size) end})
 theme:CreateButton({Title="Show FPS widget",Callback=showWidget})

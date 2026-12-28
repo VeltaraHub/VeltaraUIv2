@@ -15,6 +15,12 @@ end
 local serde=require("@lune/serde")
 mock.GameId=723
 function mock:GetService(name)
+    if name=="TweenService" then return {
+        Create=function(_,obj,_,goal)
+            return {Completed={Once=function() end},Cancel=function() end,
+                Play=function() for key,value in goal do obj[key]=value end end}
+        end,
+    } end
     if name=="HttpService" then return {
         JSONEncode=function(_,v) return serde.encode("json",v) end,
         JSONDecode=function(_,v) return serde.decode("json",v) end,
@@ -31,7 +37,7 @@ function mock:HttpGet(url)
     table.insert(urls, url)
     return fs.readFile(path)
 end
-local env = {game=mock, Instance={new=instance}, task={defer=function() end}}
+local env = {game=mock, TweenInfo={new=function() return {} end}, Instance={new=instance}, task={defer=function() end}}
 for _,name in {"Color3","UDim2","UDim","Enum","Vector2"} do env[name]=r[name] end
 env.Enum=setmetatable({KeyCode={Unknown={Name="Unknown"},H={Name="H"},RightShift={Name="RightShift"}}},
     {__index=function(_,name) return r.Enum[name] end})
@@ -48,6 +54,11 @@ local quick = run("examples/QuickStart.lua")
 assert(quick.Page.Options.Title=="Display" and quick.GemSize=="Small")
 local demo = run("examples/LoadDemo.lua")
 assert(demo.Page.Tab.Options.Title=="Overview" and #demo.Children==7)
+for _,w in {quick,demo} do
+    assert(w.Theme=="Obsidian" and w.Blur and w.Effect.Size==12 and w.Font=="SourceSans")
+    assert(w.Density=="Comfortable" and w.CornerStyle=="Soft" and w.SliderStyle=="Ticks")
+    assert(w.MinimizeMode=="Widget" and w.Options.GemSnap==false and w.AnimationSpeed==1 and not w.ReduceMotion)
+end
 assert(demo.Children[2].Tab.Options.Title=="Winter")
 assert(#urls==2 and urls[1]:match("/VeltaraUI.lua$") and urls[2]:match("/VeltaraDemo.lua$"))
 print("PASS: local HTTP fixture, Luau loading, library API, starter and full gallery")

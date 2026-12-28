@@ -91,10 +91,6 @@ local function drawSidebar(win,l,chrome,sideOld)
 		marker=box(win.Side,9,0,side-18,38,sidebar:Lerp(a,.12),7)
 		marker.Name="PrismIndicator"
 		marker.Visible=false
-		local edge=box(marker,0,0,3,16,a,1)
-		edge.Position=UDim2.new(0,0,.5,-8)
-		local tip=box(edge,1,12,3,7,a,1)
-		tip.Rotation=-32
 		local y,last=2,nil
 		for _,page in win.Children do
 			local o=page.Options
@@ -150,7 +146,7 @@ local function drawSidebar(win,l,chrome,sideOld)
 	end
 	if footer then
 		box(chrome,14,h-60,side-28,1,line)
-		label(chrome,win.Options.Footer or "Prism Blue",16,h-54,side-30,22,a,13,true)
+		label(chrome,win.Options.Footer or "VeltaraUI",16,h-54,side-30,22,a,13,true)
 		label(chrome,win.Options.FooterText or Players.LocalPlayer.DisplayName,16,h-32,side-30,19,dim,12)
 	end
 end

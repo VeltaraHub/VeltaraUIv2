@@ -1,5 +1,6 @@
 function Veltara:CreateWindow(options)
 	options=table.clone(options or {})
+	options.GemSnap=options.GemSnap==true
 	options.Title=options.Title or options.Name
 	options.Subtitle=options.Subtitle or options.SubTitle
 	options.ConfigId=options.ConfigId or options.Title or "VeltaraUI"
@@ -13,12 +14,12 @@ function Veltara:CreateWindow(options)
 	self.Modifiers=modifiers
 	self.Flags={}
 	self.UndoStack={}
-	self.MinimizeMode=options.MinimizeMode or "Gem"
-	self.SliderStyle=options.SliderStyle or "Classic"
+	self.MinimizeMode=options.MinimizeMode or "Widget"
+	self.SliderStyle=options.SliderStyle or "Ticks"
 	self.CornerStyle=options.CornerStyle or "Soft"
-	self.Density=options.Density or "Compact"
+	self.Density=options.Density or "Comfortable"
 	self.RowHeight=({Compact=34,Comfortable=40,Spacious=48})[self.Density] or 34
-	self.Font=if fonts[options.Font] then options.Font else "Gotham"
+	self.Font=if fonts[options.Font] then options.Font else "SourceSans"
 	self.UIScale=math.clamp(options.UIScale or options.Scale or 1,.75,1.4)
 	self.AnimationSpeed=math.clamp(options.AnimationSpeed or 1,.5,2)
 	self.SidebarWidth=if options.SidebarWidth then math.clamp(options.SidebarWidth,128,280) else nil
@@ -27,7 +28,7 @@ function Veltara:CreateWindow(options)
 	self.Enter=true
 	self.Inbox={}
 	self.Toasts={}
-	self.Theme=options.Theme or "Prism"
+	self.Theme=options.Theme or "Obsidian"
 	assert(themes[self.Theme],"Unknown theme")
 	paletteFor(self)
 	self.Accent=options.Accent or themes[self.Theme][1]
@@ -41,7 +42,7 @@ function Veltara:CreateWindow(options)
 	make("UICorner",self.Main,{CornerRadius=UDim.new(0,14)})
 	self.Scale=make("UIScale",self.Main,{Scale=1})
 	self.Main.BackgroundTransparency=self.Transparency
-	self:SetBlur(options.Blur)
+	self:SetBlur(options.Blur~=false)
 	outline(self.Main,line)
 	self.Side=scroll(self.Main)
 	self.Side.Name="Pages"

@@ -100,7 +100,7 @@ function Window:_draw()
 		local title=self.Options.Title or "VELTARA  02"
 		local tw=math.min(right-53,textWidth(title,16)+6)
 		label(drag,title,52,0,tw,bar,ink,15,true)
-		if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v3.0",tw+60,0,right-tw-68,bar,dim,13) end
+		if right-tw>166 then label(drag,self.Options.Subtitle or "VeltaraUI  ·  v3.0",tw+60,0,right-tw-68,bar,dim,13) end
 		box(chrome,0,bar-1,w,1,line)
 		drawSidebar(self,l,chrome,sideOld)
 		if not self.Full and size.X>=620 and size.Y>=410 then

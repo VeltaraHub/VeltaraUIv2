@@ -1,21 +1,18 @@
--- Luau | Example.client.luau | StarterPlayerScripts | Prism Blue component gallery
+-- Luau | Example.client.luau | StarterPlayerScripts | VeltaraUI component gallery
 local VeltaraUI = require(game:GetService("ReplicatedStorage"):WaitForChild("VeltaraUI"))
 local window = VeltaraUI:CreateWindow({
 	Title = "VeltaraHub",
-	Subtitle = "Prism Blue  ·  v3.0",
-	GemSnap = true,
+	Subtitle = "VeltaraUI  ·  v3.0",
 	RememberGemPosition = true,
 	ConfigId = "PrismGallery",
 	AutoSave = true,
 	Loading = true,
 	Skeleton = true,
 	TooltipDelay = .45,
-	Theme = "Prism",
 	Transparency = .06,
-	Blur = false,
 	ToggleKey = Enum.KeyCode.RightShift,
 	-- Logo = "rbxassetid://YOUR_UPLOADED_IMAGE_ID",
-	-- Defaults: Accent = Color3.fromRGB(96,180,255), GemSize = "Small"
+	-- Optional: Theme = "Prism", MinimizeMode = "Gem", GemSize = "Small"
 })
 local function log(name)
 	return function(value)
@@ -32,7 +29,7 @@ local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Dashboard",
 	Banner={Title="Welcome back, "..game:GetService("Players").LocalPlayer.DisplayName,
 		Subtitle="Component gallery",LiveStats=true,
 		Changelog={"3.0  ·  Slider gallery, command palette and FPS widget","2.8  ·  Magnetic Gem and section styles"},
-		Credits={"VeltaraHub  ·  Prism Blue"},
+		Credits={"VeltaraHub  ·  VeltaraUI"},
 		-- DiscordInvite = "YOUR_INVITE_CODE",
 	}})
 local overview=home:CreateTab({Title="Overview"})
@@ -48,8 +45,8 @@ quick:CreateButton({Title="Open command palette",Tooltip="Ctrl + K",Callback=fun
 quick:CreateButton({Title="Explore sliders",Callback=function() sliders:Select() end})
 quick:CreateButton({Title="Show FPS widget",Callback=showWidget})
 quick:CreateButton({Title="Minimize to Gem",Callback=function() window:SetMinimizeMode("Gem") window:Minimize() end})
-local about=overview:CreateSection({Title="Try the Gem",Icon="Info",Style="Flat"})
-about:CreateParagraph({Title="Minimize, then drag the Gem to an edge."})
+local about=overview:CreateSection({Title="Try the widget",Icon="Info",Style="Flat"})
+about:CreateParagraph({Title="Minimize, then drag the FPS widget to reposition it."})
 about:CreateLabel({Title="Tap the Gem or FPS widget to return. Right Shift also reopens the window."})
 
 local event=window:CreatePage({Title="Event",Group="Game",Icon="Star"})
@@ -163,7 +160,7 @@ for col=1,2 do
 	end
 end
 local theme=style:CreateSection({Title="Theme"})
-theme:CreateColorPicker({Title="Accent",Tooltip="Drag to preview a color or paste a HEX value. Press Apply to confirm.",
+theme:CreateColorPicker({Title="Accent",Default=window.Accent,Tooltip="Drag to preview a color or paste a HEX value. Press Apply to confirm.",
 	Callback=function(color) window:SetAccent(color) end})
 theme:CreateDropdown({Title="Gem size",Items={"Small","Medium","Large"},Callback=function(size) window:SetGemSize(size) end})
 theme:CreateButton({Title="Show FPS widget",Callback=showWidget})
