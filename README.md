@@ -1,4 +1,4 @@
-# VeltaraUI v2.7.0 · Prism Blue
+# VeltaraUI v2.8.0 · Prism Refinement
 
 Library antarmuka Luau untuk Roblox, dijalankan di client. Warna awal `#60B4FF`. Gem **Small** memakai area sentuh 56 × 56 px, dengan bentuk berlian yang sudah memperhitungkan rotasi. Gear membuka pilihan warna, ukuran Gem dan pengurangan animasi.
 
@@ -25,9 +25,18 @@ section:CreateToggle({Title = "Health bar", Default = true, Callback = print})
 
 Lihat [QuickStart](examples/QuickStart.lua) dan [LoadDemo](examples/LoadDemo.lua) untuk pesan error saat pemuatan gagal. Pilih salah satu metode agar jendela tidak muncul dua kali. `main` mengikuti perubahan terbaru. Untuk versi tetap, ganti `main` di URL dengan SHA commit yang sudah kamu tinjau.
 
-## Panduan v2.7
+## Panduan v2.8
 
 URL `main/dist` dan API VeltaraUI v2 tetap sama. Pengguna lama yang menyimpan salinan lokal atau memakai URL commit tertentu perlu memperbarui salinannya. Jika memakai DataStore, perbarui juga script server untuk dukungan profil dan cadangan.
+
+### Prism Refinement
+
+Prism Blue dan Gem Small tetap menjadi pilihan awal. Saat mengubah nilai, UI memperbarui kontrol terkait di tempat sehingga kolom input lain tetap bisa dipakai. Perubahan struktur, ukuran, atau tema masih dapat membuat ulang elemen tampilan.
+
+- **Section** menggunakan `Style = "Default"` untuk kartu dengan garis tepi, `"Subtle"` untuk latar tipis tanpa garis tepi, atau `"Flat"` untuk latar transparan. Atur `SectionStyle` di `CreateWindow` untuk seluruh jendela. Pilihan `Style` pada masing-masing section diutamakan.
+- **Gem** bisa diseret bebas. Aktifkan `GemSnap = true` agar Gem merapat ke sisi layar terdekat setelah dilepas. Opsi ini mati secara default. Posisi setelah diseret disimpan relatif terhadap area layar melalui config. Gunakan `RememberGemPosition = false` untuk mengabaikan posisi tersimpan. Pemulihan otomatis saat rejoin memerlukan penyimpanan persisten.
+- **Gerakan** mengikuti posisi terakhir saat kamu membalik transisi minimize atau restore. Gunakan **Gear → Reduce motion** atau `ReduceMotion = true` untuk langsung menampilkan keadaan akhir.
+- **Toast** bisa ditutup dengan menggeser notifikasi ke samping pada layar sentuh. Notifikasi tetap tercatat di kotak masuk.
 
 ### Dashboard dan layout
 
@@ -36,6 +45,7 @@ Contoh ini memakai `UI` dari loader GitHub atau `require` Roblox Studio. Gunakan
 ```luau
 local window = UI:CreateWindow({
     Title = "VeltaraHub", ConfigId = "VeltaraHub", Theme = "Prism",
+    GemSnap = true, RememberGemPosition = true, SectionStyle = "Default",
     Skeleton = true, ToggleKey = Enum.KeyCode.RightShift,
     UIScale = 1, SidebarWidth = 190, AnimationSpeed = 1, Font = "Gotham",
 })
@@ -50,8 +60,8 @@ local home = window:CreatePage({
 })
 local overview = home:CreateTab({Title = "Overview", Columns = 2})
 local summary = overview:CreateSection({Title = "Session", FullWidth = true})
-local left = overview:CreateSection({Title = "Display", Column = 1})
-local right = overview:CreateSection({Title = "Actions", Column = 2})
+local left = overview:CreateSection({Title = "Display", Column = 1, Style = "Subtle"})
+local right = overview:CreateSection({Title = "Actions", Column = 2, Style = "Flat"})
 local status = summary:CreateBadge({Title = "State", Text = "Ready"})
 local progress = summary:CreateProgress({Title = "Loading", Min = 0, Max = 100, Value = 40})
 left:CreateSegmented({Title = "Quality", Items = {"Low", "Mid", "High"}, Default = "Mid", Callback = print})

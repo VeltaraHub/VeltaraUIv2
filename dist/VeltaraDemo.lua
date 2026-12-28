@@ -20,7 +20,8 @@ for _, t in {Window, Page, Tab, Section, Control} do t.__index = t end
 
 local rgb, px = Color3.fromRGB, UDim2.fromOffset
 local blue = rgb(96,180,255)
-local ink, dim, bg, panel, line = rgb(244,246,252), rgb(182,188,209), rgb(17,17,24), rgb(29,30,42), rgb(49,51,68)
+local ink, dim, bg, panel, line = rgb(241,244,250), rgb(161,169,184), rgb(16,17,22), rgb(25,28,36), rgb(43,48,59)
+local surface,sidebar=rgb(32,36,46),rgb(19,21,27)
 local sizes = {Small=56, Medium=68, Large=80}
 local palette = {blue,rgb(110,225,185),rgb(255,186,115),rgb(193,160,255),rgb(255,140,172)}
 -- One animation per target. Reversals start at the current value.
@@ -50,10 +51,24 @@ local function move(win,obj,seconds,goal,delay,done)
 end
 local function feedback(win,b,accent)
 	local marks=nil
+	local press
+	local function compress(held)
+		if win.ReduceMotion then return end
+		if not press then
+			if not held or b.AnchorPoint~=Vector2.zero then return end
+			b.AnchorPoint=Vector2.new(.5,.5)
+			local sz=b.Size
+			b.Position+=UDim2.new(sz.X.Scale*.5,sz.X.Offset*.5,sz.Y.Scale*.5,sz.Y.Offset*.5)
+			press=Instance.new("UIScale")
+			press.Parent=b
+		end
+		move(win,press,if held then .08 else .16,{Scale=if held then .97 else 1})
+	end
 	local base,opacity=b.BackgroundColor3,b.BackgroundTransparency
 	local inside,down=false,false
 	local function update()
-		local t=if down then .25 elseif inside then .13 else 0
+		compress(down)
+		local t=if down then .19 elseif inside then .09 else 0
 		if not marks then
 			marks={}
 			for _,child in b:GetChildren() do
@@ -68,19 +83,19 @@ local function feedback(win,b,accent)
 		end
 		for _,mark in marks do
 			local tint=if down then ink elseif inside then accent or win.Accent else mark.Base
-			move(win,mark.Path,if down then .08 else .17,{
-				Color3=tint,Thickness=mark.Weight+(if down then .45 elseif inside then .22 else 0),
+			move(win,mark.Path,if down then .08 else .13,{
+				Color3=tint,Thickness=mark.Weight+(if down then .25 elseif inside then .12 else 0),
 			})
 		end
 		if b.Name=="Settings" and b:FindFirstChild("Icon") then
 			move(win,b.Icon,.23,{Rotation=if down then 38 elseif inside then 22.5 else 0})
 		end
-		move(win,b,if down then .07 else .16,{
+		move(win,b,if down then .08 else .13,{
 			BackgroundColor3=base:Lerp(accent or win.Accent,t),
 			BackgroundTransparency=if t>0 then math.min(opacity,.6) else opacity,
 		})
 	end
-	b.MouseEnter:Connect(function() inside=true update() end)
+	b.MouseEnter:Connect(function() if Input.MouseEnabled then inside=true update() end end)
 	b.MouseLeave:Connect(function() inside=false down=false update() end)
 	b.InputBegan:Connect(function(i)
 		if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
@@ -100,9 +115,10 @@ local function finish(win)
 	win.Intro=nil
 	win.Flying=nil
 	move(win,win.Scale,0,{Scale=win.AppliedScale or 1})
-	move(win,win.Main,0,{Position=win.Rest})
+	move(win,win.Main,0,{Position=win.Rest,GroupTransparency=0})
 	win.Main.Visible=not win.Minimized
 	win.Gem.Visible=win.Minimized==true
+	if win._finishGem then win:_finishGem() end
 	win.Main.Interactable=true
 end
 local function make(class,parent,props)
@@ -132,6 +148,17 @@ local function box(p,x,y,w,h,c,r,click)
 end
 local function outline(o,c)
 	return make("UIStroke",o,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=c or line,Thickness=1})
+end
+local themeWindow,themeAccent
+local function ringFor(field,target)
+	local stroke=outline(target or field,themeAccent or blue)
+	stroke.Transparency=1
+	local function paint(focus)
+		stroke.Color=themeAccent or blue
+		if themeWindow then move(themeWindow,stroke,.13,{Transparency=if focus then .15 else 1}) end
+	end
+	field.Focused:Connect(function() paint(true) end)
+	field.FocusLost:Connect(function() if field.Parent then paint(false) end end)
 end
 local function label(p,s,x,y,w,h,c,size,bold,center,wrap)
 	local o=make("TextLabel",p,{BackgroundTransparency=1,Text=s,TextColor3=c or ink,
@@ -171,8 +198,8 @@ local paths={
 		{21,15,21,19,{21,20,20,21,19,21},15,21},{9,21,5,21,{4,21,3,20,3,19},3,15}},
 	Close={{5,5,19,19},{19,5,5,19}},
 	Minus={{4,12,20,12}},
-	Down={{5,9,12,16,19,9}},
-	Right={{9,5,16,12,9,19}},
+	Down={{5,9,11,15,{11.6,15.6,12.4,15.6,13,15},19,9}},
+	Right={{9,5,15,11,{15.6,11.6,15.6,12.4,15,13},9,19}},
 	Bell={loop(5,11,{5,6,7.5,3,12,3},{16.5,3,19,6,19,11},{19,14,20,15,21,17},3,17,{4,15,5,14,5,11}),
 		{9.5,20,{10.5,22,13.5,22,14.5,20}}},
 	Home={loop(3,10,10.5,3.5,{11.5,2.6,12.5,2.6,13.5,3.5},21,10,21,18,
@@ -181,9 +208,9 @@ local paths={
 	Star={loop(10,3,{11,10,12,11,18,12},{12,13,11,14,10,21},{9,14,8,13,2,12},{8,11,9,10,10,3}),
 		{19,2,19,8},{16,5,22,5}},
 	Display={rect(2,3,20,14,2.5),{12,17,12,21},{7,21,17,21}},
-	Controls={{2,6,5,6},{11,6,22,6},circle(8,6,2.7),{2,17,13,17},{19,17,22,17},circle(16,17,2.7)},
-	Gift={rect(2,8,20,5,1.3),{4,13,4,21,20,21,20,13},{12,8,12,21},
-		{12,8,{1,9,5,-5,12,8},{19,-5,23,9,12,8}}},
+	Controls={{2,6.5,5,6.5},{11,6.5,22,6.5},circle(8,6.5,3),{2,17.5,13,17.5},{19,17.5,22,17.5},circle(16,17.5,3)},
+	Gift={rect(2,8,20,5,1.4),{4,13,4,19,{4,20.1,4.9,21,6,21},18,21,{19.1,21,20,20.1,20,19},20,13},{12,8,12,21},
+		{8,8,{3,8,5,1,8.5,3},{10,3.8,11,6,12,8},{13,6,14,3.8,15.5,3},{19,1,21,8,16,8}}},
 	Bag={loop(4,7,20,7,21,19,{21,20,20,21,19,21},5,21,{4,21,3,20,3,19}),
 		{8,10,8,6,{8,1,16,1,16,6},16,10}},
 	Shield={loop(12,2,{15,4,18,5,21,5},21,10,{21,16,17,20,12,22},{7,20,3,16,3,10},3,5,{6,5,9,4,12,2})},
@@ -191,8 +218,8 @@ local paths={
 	Info={circle(12,12,9.5),{12,11,12,17},{12,7,12,8}},
 	Audio={{3,10,3,14},{7.5,6,7.5,18},{12,2,12,22},{16.5,8,16.5,16},{21,5,21,19}},
 	Check={circle(12,12,9.5),{7,12,10.5,15.5,17,9}},
-	Search={circle(10.5,10.5,7.5),{16,16,21.5,21.5}},
-	Reset={{3,4,3,10,9,10},{3,10,{5,1,19,0,21,10},{24,21,9,25,4,17}}},
+	Search={circle(10.5,10.5,7.5),{15.8,15.8,21.5,21.5}},
+	Reset={{3,4,3,10,9,10},{3,10,{4,5.8,7.6,3,12,3},{17,3,21,7,21,12},{21,17,17,21,12,21},{8.5,21,5.7,19.3,4,16.5}}},
 	Player={circle(12,7,4.3),{3,21,{3,12,21,12,21,21}}},
 	Flame={loop(11,2,{23,9,22,21,12,22},{5,22,1,14,7,8},{7,10,8,11,9,12},{11,9,12,6,11,2})},
 	Eye={loop(2,12,{7,2,17,2,22,12},{17,22,7,22,2,12}),circle(12,12,3)},
@@ -207,17 +234,27 @@ local paths={
 	Tasks={rect(4,3,16,18,2.5),{8,8,16,8},{8,12,16,12},{8,16,12,16}},
 	Mining={{3,21,15,9},{5,6,{10,1,14,2,18,6},{22,10,22,15,18,19},{17,13,11,7,5,6}}},
 	Sword={loop(7,14,18,3,21,3,21,6,10,17),{4,11,13,20},{8,16,3,21}},
-	Keyboard={rect(2,5,20,14,2),{7,15,17,15},{6,10,7,10},{10,10,11,10},{14,10,15,10},{18,10,19,10}},
+	Keyboard={rect(2,5,20,14,2),{7,15,17,15},{5,10,7,10},{9,10,11,10},{13,10,15,10},{17,10,19,10}},
 	Link={{10,13,{14,17,17,12,20,9},{25,4,18,-1,14,4},12,6},{14,11,{10,7,7,12,4,15},{-1,20,6,25,10,20},12,18}},
 	Bolt={loop(14,2,4,14,11,14,10,22,20,10,13,10)},
 }
+-- Round the crest and root of each tooth to avoid flashing sharp corners on rotation.
 local gear=loop()
 for i=0,7 do
-	for j,radius in {8.1,10.3,10.3,8.1} do
-		local angle=(i+(j-2.5)*.23)*math.pi/4
-		table.insert(gear,12+math.cos(angle)*radius)
-		table.insert(gear,12+math.sin(angle)*radius)
+	local theta=i*math.pi/4
+	local c,s=math.cos(theta),math.sin(theta)
+	local function point(x,y) return 12+x*c-y*s,12+x*s+y*c end
+	local function curve(x1,y1,x2,y2,x3,y3)
+		local a,b=point(x1,y1)
+		local u,v=point(x2,y2)
+		table.insert(gear,{a,b,u,v,point(x3,y3)})
 	end
+	local x,y=point(8,-2.5)
+	table.insert(gear,x)
+	table.insert(gear,y)
+	curve(8.5,-1.7,10.3,-2.2,10.3,-1)
+	curve(10.4,-.5,10.4,.5,10.3,1)
+	curve(10.3,2.2,8.5,1.7,8,2.5)
 end
 table.insert(paths.Settings,gear)
 local aliases={["⚙"]="Settings",["♫"]="Audio",["✓"]="Check",["×"]="Close",i="Info",
@@ -271,6 +308,8 @@ local function compileStroke(stroke)
 	end
 	return points
 end
+-- Keep the small gaps in dense paths open on a 20 px canvas.
+local fine={Settings=true,Dashboard=true,Gift=true,Keyboard=true,Tasks=true,Box=true,Audio=true,Map=true}
 local function icon(p,name,x,y,w,h,color)
 	name=userIcons[name] or names[string.lower(tostring(name))] or name
 	local strokes=paths[name]
@@ -284,12 +323,12 @@ local function icon(p,name,x,y,w,h,color)
 	end
 	local small=name=="Down" or name=="Right"
 	local d=if small or name=="Reset" then 16 else 20
-	local holder=box(p,x+w/2,y+h/2,d,d,nil)
+	local holder=box(p,math.round(x+w/2),math.round(y+h/2),d,d,nil)
 	holder.AnchorPoint=Vector2.new(.5,.5)
 	holder.Name="Icon"
 	for _,stroke in strokes do
 		if not compiled[stroke] then compiled[stroke]=compileStroke(stroke) end
-		local path=make("Path2D",holder,{Color3=color,Thickness=if small then 1.9 else 2,Closed=stroke.closed or false,Visible=true})
+		local path=make("Path2D",holder,{Color3=color,Thickness=if fine[name] or d==16 then 1.65 else 1.85,Closed=stroke.closed or false,Visible=true})
 		path:SetControlPoints(compiled[stroke])
 	end
 	return holder
@@ -366,6 +405,7 @@ end
 local function add(owner,list,proto,opt)
 	local t=setmetatable({Options=opt,Window=owner.Window,Children={},Parent=owner},proto)
 	table.insert(list,t)
+	owner.Window.Revision=(owner.Window.Revision or 0)+1
 	owner.Window:_queue()
 	return t
 end
@@ -403,6 +443,9 @@ end
 
 -- Controls
 -- Luau | Controls.luau | Roblox client | Control state and API adapters
+function Control:_refresh()
+	if self.RefreshRow then self.RefreshRow() end
+end
 function Control:Get()
 	return if type(self.Value)=="table" and self.Kind=="MultiDropdown" then table.clone(self.Value) else self.Value
 end
@@ -459,7 +502,7 @@ function Control:Set(v,silent,alpha)
 	if k=="Keybind" and o.Mode=="Hold" and self.Active then self:_press(false) end
 	self.Value=v
 	if o.Save~=false and (k~="Textbox" or o.Save==true) then self.Window:_changed() end
-	if self.Paint then self.Paint() elseif self.Window.Displayed==self.Parent.Parent then self.Window:_queue() end
+	if self.Paint then self.Paint() elseif self.Window.Displayed==self.Parent.Parent then self:_refresh() end
 	if not silent then
 		local function notify(...)
 			if o.Callback and not (k=="Keybind" and o.Mode) then task.spawn(safeCall,o.Callback,...) end
@@ -479,7 +522,7 @@ function Control:SetKeybind(key)
 	if key and (key==self.Window.Options.ToggleKey or self.Options.Keybind==false) then return false end
 	self.Key=key
 	if self.Options.Save~=false then self.Window:_changed() end
-	self.Window:_queue()
+	self:_refresh()
 	return true
 end
 function Control:GetKeybind() return self.Key end
@@ -507,19 +550,25 @@ function Control:Fire(...)
 	return true
 end
 function Control:SetVisible(v)
+	if not v then
+		if self.Window.Open==self then self.Window:_dismiss() end
+		if self.Window.Binding==self then self.Window.Binding=nil end
+	end
 	self.Hidden=not v
-	self.Window:_queue()
+	self:_refresh()
 end
 function Control:SetLocked(v,reason)
 	if v and self.Kind=="Keybind" and self.Options.Mode=="Hold" and self.Active then self:_press(false) end
+	if v and self.Window.Open==self then self.Window:_dismiss() end
 	self.Locked=v==true
 	self.Options.LockReason=reason
 	if v and self.Window.Binding==self then self.Window.Binding=nil end
-	self.Window:_queue()
+	self:_refresh()
 end
 function Control:SetTitle(text)
 	self.Options.Title=tostring(text or "")
-	self.Window:_queue()
+	if self.UpdateTitle and self.UpdateTitle(self.Options.Title) then return end
+	self:_refresh()
 end
 function Control:SetText(text)
 	if self.Kind=="Badge" then return self:Set(text) end
@@ -527,15 +576,15 @@ function Control:SetText(text)
 end
 function Control:SetDescription(text)
 	self.Options.Description=text
-	self.Window:_queue()
+	self:_refresh()
 end
 function Control:SetContent(text)
 	self.Options.Content=tostring(text or "")
-	self.Window:_queue()
+	self:_refresh()
 end
 function Control:SetColor(color)
 	self.Options.Color=color
-	self.Window:_queue()
+	self:_refresh()
 end
 function Control:Refresh(items,clear)
 	assert(type(items)=="table","Expected a list")
@@ -555,6 +604,7 @@ function Control:Refresh(items,clear)
 	self.Initial=filter(self.Initial)
 	local win=self.Window
 	local open=win.Open==self
+	if self.Kind=="Segmented" then self:_refresh() end
 	if open then win:_dismiss() end
 	if not self:Set(filter(self.Value)) then
 		if self.Paint then self.Paint() else win:_queue() end
@@ -646,7 +696,7 @@ function Window:_navigate()
 	self.Enter=true
 	self.Query=""
 	self.Scroll.CanvasPosition=Vector2.zero
-	self.Open=nil
+	if self.Floating then self:_dismiss() end
 	self.Binding=nil
 	self.Settings=false
 	self:_queue()
@@ -666,7 +716,7 @@ function Window:Minimize(value)
 	local hide=value~=false
 	if self.Dead or hide==(self.Minimized==true) then return end
 	self:_dismiss()
-	local redraw=self.Open or self.Binding or self.Modal or self.Settings
+	local redraw=self.Binding or self.Modal or self.Settings
 	self.Modal=nil
 	self.Settings=false
 	self.Open=nil
@@ -674,6 +724,7 @@ function Window:Minimize(value)
 	if self.Drag and self.Drag.Finish then self.Drag.Finish() end
 	self.Drag=nil
 	if self.Intro then finish(self) end
+	if self.GemVisual then self:_pressGem(false) end
 	self.Minimized=hide
 	self:SetBlur(self.Blur)
 	if self.ReduceMotion or not self.Rest or self.Pending or redraw then
@@ -683,20 +734,29 @@ function Window:Minimize(value)
 		if redraw then self:_queue() end
 		return
 	end
-	local target=self.GemPos+Vector2.new(self.Gem.Size.X.Offset,self.Gem.Size.Y.Offset)/2
+	-- Hold the last rendered position if an edge snap was still in flight.
+	move(self,self.Gem,0,{Position=self.Gem.Position})
+	local target=self.Gem.AbsolutePosition-self.Root.AbsolutePosition+self.Gem.AbsoluteSize/2
 	local size=Vector2.new(self.Main.Size.X.Offset,self.Main.Size.Y.Offset)
 	local ratio=math.min(.18,self.Gem.Size.X.Offset/math.max(1,size.X))
 	local dest=target-size*ratio/2
 	if not self.Flying and not hide then
 		self.Main.Position=px(dest.X,dest.Y)
+		self.Main.GroupTransparency=1
 		self.Scale.Scale=ratio
 	end
+	local progress=math.clamp(math.abs(self.Scale.Scale-(if hide then ratio else self.AppliedScale))
+		/math.max(.01,self.AppliedScale-ratio),.25,1)
+	local duration=(if hide then .28 else .32)*progress
+	if not self.Flying then self.GemVisual.GroupTransparency=if hide then 1 else 0 end
 	self.Flying=true
 	self.Main.Interactable=false
 	self.Main.Visible=true
-	self.Gem.Visible=false
-	local duration=if hide then .24 else .27
-	move(self,self.Main,duration,{Position=if hide then px(dest.X,dest.Y) else self.Rest})
+	self.Gem.Visible=true
+	self.Gem.Interactable=false
+	-- Fade to an independent, full-resolution mark rather than shrinking its strokes.
+	move(self,self.GemVisual,duration*.45,{GroupTransparency=if hide then 0 else 1},if hide then duration*.55 else 0)
+	move(self,self.Main,duration,{Position=if hide then px(dest.X,dest.Y) else self.Rest,GroupTransparency=if hide then 1 else 0})
 	move(self,self.Scale,duration,{Scale=if hide then ratio else (self.AppliedScale or 1)},0,function()
 		finish(self)
 		if redraw then self:_queue() end
@@ -721,7 +781,7 @@ function Window:_clean(redraw)
 				for _,sec in tab.Children do
 					for _,c in sec.Children do
 						if c.Listeners then for conn in table.clone(c.Listeners) do conn:Disconnect() end end
-						c.Paint=nil c.Anchor=nil c.Slot=nil
+						c.UpdateTitle=nil c.Paint=nil c.Anchor=nil c.Slot=nil c.RefreshRow=nil c.Chevron=nil
 					end
 				end
 			end
@@ -747,24 +807,61 @@ function Window:_drag(o,move,finish)
 		end
 	end)
 end
+function Window:_pressGem(down)
+	if not self.GemPress then return end
+	move(self,self.GemPress,if down then .08 else .16,{Scale=if down then .96 else 1})
+end
+function Window:_finishGem()
+	self.Gem.Interactable=true
+	if self.GemVisual then move(self,self.GemVisual,0,{GroupTransparency=0}) end
+end
+function Window:_saveGem()
+	local g=self.Gem
+	local size=self.Root.AbsoluteSize-g.AbsoluteSize
+	local width,height=math.max(0,size.X),math.max(0,size.Y)
+	local x,y=math.clamp(self.GemPos.X,0,width),math.clamp(self.GemPos.Y,0,height)
+	if self.Options.GemSnap==true then
+		local left,right,top,bottom=x,width-x,y,height-y
+		local nearest=math.min(left,right,top,bottom)
+		if nearest==left then x=math.min(8,width)
+		elseif nearest==right then x=math.max(0,width-8)
+		elseif nearest==top then y=math.min(8,height)
+		else y=math.max(0,height-8) end
+		move(self,g,.18,{Position=px(x,y)})
+	end
+	self.GemPos=Vector2.new(x,y)
+	self.GemFraction=Vector2.new(x/math.max(1,width),y/math.max(1,height))
+	if self.Options.RememberGemPosition~=false then self:_changed() end
+end
 function Window:_gem()
 	local w=sizes[self.GemSize]
-	local d=math.floor(w/1.22)
+	local d=math.floor(w/1.27)
 	local g=self.Gem
-	g:ClearAllChildren()
 	local s=self.Root.AbsoluteSize
-	local pos=self.GemPos or Vector2.new(16,math.floor((s.Y-w)/2))
+	local pos=if self.GemFraction then self.GemFraction*(s-Vector2.new(w,w)) else self.GemPos or Vector2.new(16,math.floor((s.Y-w)/2))
 	self.GemPos=Vector2.new(math.clamp(pos.X,0,math.max(0,s.X-w)),math.clamp(pos.Y,0,math.max(0,s.Y-w)))
+	move(self,g,0,{Position=px(self.GemPos.X,self.GemPos.Y)})
 	place(g,self.GemPos.X,self.GemPos.Y,w,w)
-	local face=box(g,(w-d)/2,(w-d)/2,d,d,Color3.new(1,1,1),math.round(d*.25))
+	if self.GemVisual and self.GemWidth==w and self.GemColor==self.Accent and self.GemTheme==self.Theme then return end
+	g:ClearAllChildren()
+	self.GemWidth,self.GemColor,self.GemTheme=w,self.Accent,self.Theme
+	local body=make("CanvasGroup",g,{Name="Prism",Size=UDim2.fromScale(1,1),Position=UDim2.fromScale(.5,.5),
+		AnchorPoint=Vector2.new(.5,.5),BackgroundTransparency=1})
+	self.GemVisual=body
+	self.GemPress=make("UIScale",body,{Scale=1})
+	local shadow=box(body,(w-d)/2,(w-d)/2+2,d,d,rgb(3,8,16),math.round(d*.25))
+	shadow.Rotation=45
+	shadow.BackgroundTransparency=.54
+	local face=box(body,(w-d)/2,(w-d)/2,d,d,Color3.new(1,1,1),math.round(d*.25))
 	face.Rotation=45
 	outline(face,self.Accent:Lerp(bg,.32))
 	make("UIGradient",face,{Color=ColorSequence.new(self.Accent:Lerp(rgb(19,33,57),.69),rgb(8,19,36)),Rotation=35})
 	local mark=math.floor(w*.51)
-	logo(g,self.Options.Logo,(w-mark)/2,(w-mark)/2,mark)
+	logo(body,self.Options.Logo,(w-mark)/2,(w-mark)/2,mark)
 end
 local function chip(p,s,x,y,w,h,selected,accent,cb)
 	local b=box(p,x,y,w,h,if selected then panel:Lerp(accent,.2) else panel:Lerp(line,.55),7,cb)
+	if themeWindow and s~="Reset" then feedback(themeWindow,b) end
 	if s=="×" then
 		icon(b,"Close",0,0,w,h,dim)
 	elseif s=="Reset" then
@@ -780,13 +877,29 @@ local function inputBox(p,name,placeholder,x,y,w,h)
 		PlaceholderColor3=dim,Font=Enum.Font.GothamMedium,TextSize=13,BorderSizePixel=0,
 		BackgroundColor3=bg,ClearTextOnFocus=false,ClipsDescendants=true})
 	make("UICorner",field,{CornerRadius=UDim.new(0,7)})
-	outline(field)
+	ringFor(field)
 	return place(field,x,y,w,h)
 end
 
 function Window:_dismiss()
 	if self.Drag and self.Drag.Finish then self.Drag.Finish() end
-	if self.Floating then self.Floating:Destroy() end
+	if self.Open and self.Open.Chevron then move(self,self.Open.Chevron,.15,{Rotation=0}) end
+	if self.Retiring then self.Retiring:Destroy() self.Retiring=nil end
+	if self.Floating then
+		local veil=self.Floating
+		local pane=veil:FindFirstChild("Panel")
+		if self.ReduceMotion or not pane or self.Dead then veil:Destroy() else
+			veil.Interactable=false
+			veil.Active=false
+			veil.Name="Closing"
+			self.Retiring=veil
+			move(self,veil,.13,{BackgroundTransparency=1})
+			move(self,pane,.13,{GroupTransparency=1,Position=pane.Position+px(0,self.FloatOffset or 4)},0,function()
+				if self.Retiring==veil then self.Retiring=nil end
+				veil:Destroy()
+			end)
+		end
+	end
 	self.Floating=nil
 	self.Open=nil
 	self.Picker=nil
@@ -812,14 +925,19 @@ function Window:_float(anchor,width,height,title)
 	veil.ZIndex=20
 	veil.BackgroundTransparency=.68
 	self.Floating=veil
-	local pane=box(veil,x,y,w,h,panel,12)
+	local pane=make("CanvasGroup",veil,{BackgroundColor3=surface,BorderSizePixel=0,GroupTransparency=1})
+	make("UICorner",pane,{CornerRadius=UDim.new(0,10)})
+	place(pane,x,y,w,h)
 	pane.Name="Panel"
 	pane.Active=true
 	outline(pane,self.Accent:Lerp(panel,.58))
 	label(pane,title,13,1,w-62,37,ink,14,true)
 	chip(pane,"×",w-40,4,33,30,false,self.Accent,function() self:_dismiss() end)
-	pane.Position=px(x,y+8)
-	move(self,pane,.16,{Position=px(x,y)})
+	self.FloatOffset=if anchor and y>anchor.AbsolutePosition.Y-root.AbsolutePosition.Y then -6 else 6
+	pane.Position=px(x,y+self.FloatOffset)
+	veil.BackgroundTransparency=1
+	move(self,veil,.16,{BackgroundTransparency=.68})
+	move(self,pane,.18,{Position=px(x,y),GroupTransparency=0})
 	return pane,w,h
 end
 
@@ -832,6 +950,7 @@ function Window:_dropdown(c,anchor)
 	local count=math.min(math.max(1,#o.Items),math.max(1,math.floor(tonumber(o.MaxVisible) or 7)))
 	local pane,w,h=self:_float(anchor,288,top+count*38+footer,o.Title or "Select")
 	self.Open=c
+	if c.Chevron then move(self,c.Chevron,.18,{Rotation=180}) end
 	local search=if o.Searchable~=false then inputBox(pane,"Filter","Search options…",12,40,w-24,32) else nil
 	local list=scroll(pane)
 	list.Name="Options"
@@ -1056,31 +1175,52 @@ end
 -- Notifications
 local function tooltip(win,target,text)
 	if not text or text=="" then return end
+	local generation=0
 	local function hide()
+		generation+=1
 		if win.TipTarget~=target then return end
 		win.TipTarget=nil
-		if win.Tip then win.Tip:Destroy() win.Tip=nil end
+		local tip=win.Tip
+		win.Tip=nil
+		if tip and tip.Parent then
+			for _,child in tip:GetChildren() do
+				if child:IsA("TextLabel") then move(win,child,.08,{TextTransparency=1}) end
+				if child:IsA("UIStroke") then move(win,child,.08,{Transparency=1}) end
+			end
+			move(win,tip,.08,{BackgroundTransparency=1},0,function() tip:Destroy() end)
+		end
 	end
 	local function show()
+		generation+=1
+		local request=generation
 		if win.Tip then win.Tip:Destroy() win.Tip=nil end
 		win.TipTarget=target
 		task.delay(win.Options.TooltipDelay or .48,function()
-			if win.Dead or win.TipTarget~=target or not target.Parent or win.Minimized or win.Floating then return end
+			if request~=generation or win.Dead or win.TipTarget~=target or not target.Parent or win.Minimized or win.Floating then return end
 			local root=win.Root
 			local pos=target.AbsolutePosition-root.AbsolutePosition
 			local limit=root.AbsoluteSize
-			local w=math.min(250,limit.X-12,Text:GetTextSize(text,12,Enum.Font.GothamMedium,Vector2.new(10000,100)).X+26)
+			if limit.X<40 or limit.Y<30 then return end
+			local w=math.min(250,limit.X-12,Text:GetTextSize(text,12,regular,Vector2.new(10000,100)).X+26)
 			local h=measure(text,w-16,12)+10
 			local y=if pos.Y>h+12 then pos.Y-h-7 else pos.Y+target.AbsoluteSize.Y+6
 			local tip=box(root,math.clamp(pos.X,5,limit.X-w-5),math.clamp(y,4,math.max(4,limit.Y-h-4)),w,h,panel,8)
 			tip.Name="Tooltip"
 			tip.ZIndex=25
 			win.Tip=tip
-			outline(tip,line)
-			label(tip,text,8,0,w-16,h,ink,12,false,true,true)
+			local edge=outline(tip,line)
+			local copy=label(tip,text,8,0,w-16,h,ink,12,false,true,true)
+			if not win.ReduceMotion then
+				tip.BackgroundTransparency=1
+				edge.Transparency=1
+				copy.TextTransparency=1
+				move(win,tip,.12,{BackgroundTransparency=0})
+				move(win,edge,.12,{Transparency=0})
+				move(win,copy,.12,{TextTransparency=0})
+			end
 		end)
 	end
-	target.MouseEnter:Connect(show)
+	target.MouseEnter:Connect(function() if Input.MouseEnabled then show() end end)
 	target.MouseLeave:Connect(hide)
 	target.InputBegan:Connect(function(i)
 		if i.UserInputType==Enum.UserInputType.Touch then show() elseif pointer(i) then hide() end
@@ -1097,16 +1237,20 @@ local function restack(win)
 		toast.Resize(size.X)
 		bottom-=card.Size.Y.Offset
 		card.Visible=bottom>=4
-		move(win,card,.22,{Position=px(size.X-card.Size.X.Offset-12,bottom)})
+		toast.Home=px(size.X-card.Size.X.Offset-12,bottom)
+		if not toast.Dragging then
+			move(win,card,if toast.Arrived then .18 else .25,{Position=toast.Home})
+			toast.Arrived=true
+		end
 		bottom-=8
 	end
 end
 
 local toastStyles={
-	info={"Info","Info",rgb(96,180,255)},
-	success={"Success","Check",rgb(52,211,153)},
-	warning={"Warning","Shield",rgb(251,191,36)},
-	error={"Error","Close",rgb(251,113,133)},
+	info={"Info","Info",rgb(96,180,255),rgb(22,93,176)},
+	success={"Success","Check",rgb(52,211,153),rgb(0,120,85)},
+	warning={"Warning","Shield",rgb(251,191,36),rgb(155,90,0)},
+	error={"Error","Close",rgb(251,113,133),rgb(188,37,77)},
 	accent={"Accent","Bell"},
 }
 toastStyles.danger=toastStyles.error
@@ -1121,7 +1265,7 @@ function Window:Notify(title,message,duration)
 	end
 	local style=toastStyles[string.lower(tostring(o.Type))] or toastStyles.accent
 	local symbol=o.Icon or style[2]
-	local tint=o.Color or style[3] or self.Accent
+	local tint=o.Color or (if panel.R>.55 then style[4] else style[3]) or self.Accent
 	title,message=tostring(title or "Veltara"),tostring(message or "")
 	duration=math.clamp(tonumber(duration) or 4,.5,60)
 	table.insert(self.Inbox,1,{Title=title,Text=message,Type=style[1],Icon=symbol,Color=tint})
@@ -1132,10 +1276,11 @@ function Window:Notify(title,message,duration)
 	local size=self.Root.AbsoluteSize
 	local w=math.clamp(size.X-24,112,320)
 	local h=math.min(126,math.max(76,measure(message,w-64,12)+43))
-	local card=box(self.Root,size.X+4,size.Y-h-12,w,h,panel,12)
+	local card=box(self.Root,size.X+4,size.Y-h-12,w,h,panel,10)
 	card.Name="Toast"
 	card.ZIndex=15
-	outline(card,tint:Lerp(panel,.54))
+	card.Active=true
+	outline(card,line)
 	icon(card,symbol,10,8,24,24,tint)
 	local heading=label(card,title,42,5,w-85,27,ink,14,true)
 	local content=label(card,message,42,30,w-56,h-41,dim,12,false,false,true)
@@ -1144,15 +1289,54 @@ function Window:Notify(title,message,duration)
 	progress.Name="Progress"
 	progress.Size=UDim2.fromScale(1,1)
 	local item={Card=card}
-	local function dismiss()
+	local capture
+	local function release()
+		if capture then capture:Disconnect() capture=nil end
+		item.Dragging=false
+	end
+	card.Destroying:Connect(release)
+	local function dismiss(left)
 		local idx=table.find(self.Toasts,item)
 		if not idx or self.Dead then return end
+		release()
 		table.remove(self.Toasts,idx)
 		restack(self)
-		move(self,card,.16,{Position=px(self.Root.AbsoluteSize.X+8,card.Position.Y.Offset)},0,function() card:Destroy() end)
+		local edge=if left==true then -w-8 else self.Root.AbsoluteSize.X+8
+		move(self,card,.17,{Position=px(edge,card.Position.Y.Offset)},0,function() card:Destroy() end)
 	end
 	item.Dismiss=dismiss
-	local close=chip(card,"×",w-37,6,29,27,false,tint,dismiss)
+	local close=chip(card,"×",w-40,3,36,34,false,tint,dismiss)
+	-- Follow one finger even outside the card. Ignore vertical drags and the close control.
+	card.InputBegan:Connect(function(input)
+		if input.UserInputType~=Enum.UserInputType.Touch or capture or not table.find(self.Toasts,item) then return end
+		local start=input.Position
+		if start.X>=close.AbsolutePosition.X and start.Y<=close.AbsolutePosition.Y+34 then return end
+		local origin=card.Position
+		capture=input.Changed:Connect(function()
+			if self.Dead or not card.Parent then release() return end
+			local delta=input.Position-start
+			local dx=delta.X
+			local state=input.UserInputState
+			if state==Enum.UserInputState.End or state==Enum.UserInputState.Cancel then
+				local drag=item.Dragging
+				release()
+				if not drag then return end
+				if state==Enum.UserInputState.End and math.abs(dx)>=w*.30 then
+					dismiss(dx<0)
+				else
+					move(self,card,.18,{Position=item.Home})
+				end
+			elseif not item.Dragging and math.abs(delta.Y)>8 and math.abs(delta.Y)>math.abs(dx) then
+				release()
+			elseif item.Dragging or math.abs(dx)>8 then
+				if not item.Dragging then
+					item.Dragging=true
+					origin=card.Position
+				end
+				move(self,card,0,{Position=origin+px(dx,0)})
+			end
+		end)
+	end)
 	item.Resize=function(width)
 		local nextWidth=math.clamp(width-24,112,320)
 		if nextWidth==w then return end
@@ -1162,7 +1346,7 @@ function Window:Notify(title,message,duration)
 		heading.Size=px(w-85,27)
 		content.Size=px(w-56,h-41)
 		place(bar,12,h-7,w-24,3)
-		close.Position=px(w-37,6)
+		close.Position=px(w-40,3)
 	end
 	table.insert(self.Toasts,1,item)
 	while #self.Toasts>3 do self.Toasts[#self.Toasts].Dismiss() end
@@ -1282,6 +1466,11 @@ function Window:SetTransparency(value)
 	self.Transparency=math.clamp(value,0,.45)
 	self:_changed()
 	self.Main.BackgroundTransparency=self.Transparency
+	self.Side.BackgroundTransparency=self.Transparency
+	if self.SideTop and self.SideTop.Parent then
+		self.SideTop.BackgroundTransparency=self.Transparency
+		self.SideBottom.BackgroundTransparency=self.Transparency
+	end
 end
 local themes=themeRegistry
 if not themes.Prism then
@@ -1313,6 +1502,9 @@ local fonts={Gotham={Enum.Font.GothamMedium,Enum.Font.GothamBold},SourceSans={En
 local function paletteFor(win)
 	local t=themes[win.Theme]
 	bg,panel=t[2],t[3]
+	themeWindow,themeAccent=win,win.Accent
+	surface=if win.Theme=='Prism' then rgb(32,36,46) else panel:Lerp(bg,.35)
+	sidebar=if win.Theme=='Prism' then rgb(19,21,27) else bg:Lerp(panel,.25)
 	if not t[4] and bg.R*.3+bg.G*.59+bg.B*.11>.6 then t={t[1],bg,panel,themes.Arctic[4],themes.Arctic[5],themes.Arctic[6]} end
 	ink,dim,line=t[4] or defaults[1],t[5] or defaults[2],t[6] or defaults[3]
 	regular,boldFace=table.unpack(fonts[win.Font])
@@ -1369,6 +1561,9 @@ function Window:ExportConfig()
 		Blur=self.Blur,Transparency=self.Transparency,Values={},Keys={},Alpha={},Empty={},Scale=self.UIScale,
 		Speed=self.AnimationSpeed,Font=self.Font,Sidebar=self.SidebarWidth or 0,
 		Shortcut=if self.Options.ToggleKey then self.Options.ToggleKey.Name else ""}
+	if self.Options.RememberGemPosition~=false and self.GemFraction then
+		data.GemPosition={self.GemFraction.X,self.GemFraction.Y}
+	end
 	configEntries(self,function(c,k)
 		local v=c:Get()
 		if c.Kind=="ColorPicker" then v=v:ToHex() elseif c.Kind=="Keybind" then v=v.Name end
@@ -1410,6 +1605,13 @@ function Window:ImportConfig(json,silent)
 			and parseHex(d.Accent) and sizes[d.Gem] and type(d.Motion)=="boolean" and type(d.Blur)=="boolean"
 			and type(d.Transparency)=="number" and d.Transparency>=0 and d.Transparency<=.45,"Invalid preset")
 		if d.Font then assert(fonts[d.Font]) end
+		if d.GemPosition~=nil then
+			assert(type(d.GemPosition)=="table")
+			for i=1,2 do
+				local value=d.GemPosition[i]
+				assert(type(value)=="number" and value>=0 and value<=1,"Invalid Gem position")
+			end
+		end
 		for _,field in {"Scale","Speed","Sidebar"} do
 			local v=d[field]
 			assert(v==nil or (type(v)=="number" and math.abs(v)<math.huge))
@@ -1448,12 +1650,17 @@ function Window:ImportConfig(json,silent)
 	self:SetTransparency(data.Transparency)
 	for _,entry in pending do
 		local c=entry.Control
+		local rebound=c.Key~=entry.Key
 		c.Key=entry.Key
 		c:Set(entry.Value,silent,entry.Alpha)
+		if rebound then c:_refresh() end
 	end
 	self.Theme=data.Theme
 	self.Accent=parseHex(data.Accent)
 	self.GemSize=data.Gem
+	if self.Options.RememberGemPosition~=false and data.GemPosition then
+		self.GemFraction=Vector2.new(data.GemPosition[1],data.GemPosition[2])
+	end
 	self:_changed()
 	self:_queue()
 	return true
@@ -1949,16 +2156,15 @@ local function extraRow(win,p,c,y,w)
 			top=(height-h)/2
 			if title~="" then label(p,title,x,y,w-width-10,height,ink,13,false,false,true) end
 		end
-		local pill=box(p,left,y+top,width,h,panel:Lerp(accent,.13),10)
+		local pill=box(p,left,y+top,width,h,nil)
 		pill.Name="StatusBadge"
-		outline(pill,panel:Lerp(accent,.34))
 		box(pill,9,(h-6)/2,6,6,accent,3)
-		label(pill,text,20,0,width-27,h,accent,12,true,false,true)
+		label(pill,text,20,0,width-20,h,ink,12,false,false,true)
 	elseif c.Kind=="Progress" then
 		local width=math.min(86,math.floor(w*.43))
 		local h=math.max(33,measure(title,w-width-8)+9)
 		label(p,title,x,y,w-width-8,h,ink,13,false,false,true)
-		local out=label(p,"",x+w-width,y,width,h,accent,12,true)
+		local out=label(p,"",x+w-width,y,width,h,ink,12,false)
 		out.TextXAlignment=Enum.TextXAlignment.Right
 		local track=box(p,x,y+h,w,6,line,3)
 		local fill=box(track,0,0,0,6,accent,3)
@@ -1985,6 +2191,7 @@ local function extraRow(win,p,c,y,w)
 			local cell=math.max(1,math.floor((w-2)/cols)-4)
 			local h=if Input.TouchEnabled then 40 else 31
 			for _,item in o.Items do h=math.max(h,measure(tostring(item),cell-12,12)+10) end
+			local options={}
 			local tray=box(p,x,y+height,w,rows*(h+4)+2,bg,9)
 			tray.Name="Segmented"
 			for i,item in o.Items do
@@ -1992,16 +2199,24 @@ local function extraRow(win,p,c,y,w)
 				local n=math.min(cols,count-r*cols)
 				local step=(w-2)/n
 				local width=math.floor(step)-4
-				local selected=c.Value==item
-				local b=box(tray,3+((i-1)%cols)*step,3+r*(h+4),width,h,
-					if selected then panel:Lerp(accent,.2) else bg,7,function()
-						if not c.Locked then c:Set(item) end
-					end)
+				local b=box(tray,3+((i-1)%cols)*step,3+r*(h+4),width,h,nil,6,function()
+					if not c.Locked then c:Set(item) end
+				end)
 				b.Name=tostring(item)
-				if selected then outline(b,panel:Lerp(accent,.37)) end
+				local mark=box(b,0,0,width,h,panel:Lerp(line,.3),6)
+				local text=label(b,tostring(item),5,0,width-10,h,dim,12,false,true,true)
+				options[i]={Mark=mark,Text=text,Value=item}
 				if not c.Locked then feedback(win,b,accent) end
-				label(b,tostring(item),5,0,width-10,h,if selected then accent else dim,12,selected,true,true)
 			end
+			local function paint(duration)
+				for _,choice in options do
+					local selected=c.Value==choice.Value
+					move(win,choice.Mark,duration,{BackgroundTransparency=if selected then 0 else 1})
+					move(win,choice.Text,duration,{TextColor3=if selected then ink else dim})
+				end
+			end
+			paint(0)
+			c.Paint=function() paint(.14) end
 			height+=rows*(h+4)+10
 		end
 	end
@@ -2015,6 +2230,15 @@ local function extraRow(win,p,c,y,w)
 end
 
 -- Rows
+local function focusRing(win,field,surface)
+	local ring=outline(surface,win.Accent)
+	ring.Transparency=1
+	field.Focused:Connect(function() move(win,ring,.12,{Transparency=.12}) end)
+	field.FocusLost:Connect(function()
+		if ring.Parent then move(win,ring,.14,{Transparency=1}) end
+	end)
+end
+
 local function row(win,p,c,y,w)
 	if c.Hidden then return 0 end
 	local k,o=c.Kind,c.Options
@@ -2044,21 +2268,26 @@ local function row(win,p,c,y,w)
 	if k=="Label" or k=="Paragraph" then
 		local offset=if o.Icon then 29 else 0
 		local n=math.max(32,measure(title,w-offset,13))
-		if o.Icon then icon(p,o.Icon,x,y+4,20,n,a) end
-		label(p,title,x+offset,y+4,w-offset,n,o.Color or (if k=="Label" then dim else ink),13,k=="Paragraph",false,true)
+		if o.Icon then icon(p,o.Icon,x,y+4,20,n,dim) end
+		local caption=label(p,title,x+offset,y+4,w-offset,n,o.Color or (if k=="Label" then dim else ink),13,k=="Paragraph",false,true)
+		c.UpdateTitle=function(text)
+			if not caption.Parent or math.max(32,measure(text,w-offset,13))~=n then return false end
+			caption.Text=text
+			return true
+		end
 		return describe(n+8,o.Content or o.Description)
 	end
 	if k=="Button" then
 		local n=math.max(h,measure(title,w-10)+16)
-		local b=box(p,x,y+4,w,n-8,panel:Lerp(a,.13),7,function() c:Fire() end)
-		outline(b,panel:Lerp(a,.32))
+		local b=box(p,x,y+4,w,n-8,panel:Lerp(line,.5),7,function() c:Fire() end)
+		outline(b,line).Transparency=.55
 		feedback(win,b)
 		label(b,title,5,0,w-10,n-8,ink,13,true,true,true)
 		return describe(n,o.Description)
 	end
 	local dropdown=k=="Dropdown" or k=="MultiDropdown"
 	local small=k=="Toggle" or k=="ColorPicker"
-	local bindable=k=="Toggle" and o.Keybind~=false and Input.KeyboardEnabled
+	local bindable=k=="Toggle" and o.Keybind~=false and Input.KeyboardEnabled and (not Input.TouchEnabled or Input.PreferredInput~=Enum.PreferredInput.Touch)
 	local cw=if bindable then 97 elseif small then 36 elseif k=="Slider" then 66 else math.min(132,math.floor(w*.53))
 	local stacked=not small and k~="Slider" and (w<215 or measure(title,w-cw-10)>33)
 	local tw=if stacked then w else w-cw-10
@@ -2067,8 +2296,9 @@ local function row(win,p,c,y,w)
 	label(p,title,x,y,tw,hh,ink,13,false,false,true)
 	if stacked then cw=w end
 	local cx=x+w-cw
-	local cy=if stacked then y+hh else y+math.floor((hh-30)/2)
-	local total=hh+(if stacked then 38 else 0)
+	local inputH=if Input.TouchEnabled and not small then 38 else 30
+	local cy=if stacked then y+hh else y+math.floor((hh-inputH)/2)
+	local total=hh+(if stacked then inputH+8 else 0)
 	if k=="Toggle" then
 		local offset=if bindable then 61 else 0
 		if bindable then
@@ -2077,6 +2307,19 @@ local function row(win,p,c,y,w)
 				win:_queue()
 			end)
 			key.Name="Bind"
+			if not c.Key and win.Binding~=c then
+				key.BackgroundTransparency=1
+				local hint=key.TextLabel
+				hint.TextColor3=dim
+				hint.TextTransparency=1
+				local function reveal(visible)
+					if hint.Parent then move(win,hint,.12,{TextTransparency=if visible then 0 else 1}) end
+				end
+				p.MouseEnter:Connect(function() reveal(true) end)
+				p.MouseLeave:Connect(function() reveal(false) end)
+				key.SelectionGained:Connect(function() reveal(true) end)
+				key.SelectionLost:Connect(function() reveal(false) end)
+			end
 			tooltip(win,key,"Press a key · Backspace to clear · Esc to cancel")
 		end
 		local b=box(p,x+offset,y,w-offset,hh,nil,nil,function() c:Toggle() end)
@@ -2087,58 +2330,107 @@ local function row(win,p,c,y,w)
 			b=target
 		end
 		local rail=box(b,if bindable then 7 else w-36,(hh-20)/2,36,20,line,10)
-		local knob=box(rail,3,3,14,14,ink,7)
+		local carriage=box(rail,10,10,14,14,nil)
+		carriage.AnchorPoint=Vector2.new(.5,.5)
+		local knob=box(carriage,7,7,14,14,ink,7)
+		knob.AnchorPoint=Vector2.new(.5,.5)
 		local function paint(animate)
 			local t=if animate then .18 else 0
-			move(win,rail,t,{BackgroundColor3=if c.Value then a else rgb(65,70,87)})
-			move(win,knob,t,{Position=px(if c.Value then 19 else 3,3),BackgroundColor3=if c.Value then bg else ink})
+			move(win,rail,t,{BackgroundColor3=if c.Value then a else line:Lerp(dim,.25)})
+			move(win,carriage,t,{Position=px(if c.Value then 26 else 10,10)})
+			local tint=if c.Value then bg else ink
+			if t==0 or win.ReduceMotion then
+				move(win,knob,0,{Size=px(14,14),BackgroundColor3=tint})
+			else
+				move(win,knob,.07,{Size=px(18,14),BackgroundColor3=tint},0,function()
+					if knob.Parent then move(win,knob,.11,{Size=px(14,14)}) end
+				end)
+			end
 		end
 		paint(false)
 		c.Paint=function() paint(true) end
 	elseif k=="Slider" then
-		local pill=box(p,cx,y+(hh-23)/2,cw,23,panel:Lerp(a,.105),7)
-		local out=make("TextBox",pill,{Name="SliderValue",Text="",ClearTextOnFocus=false,BackgroundTransparency=1,
-			TextColor3=a,Font=Enum.Font.GothamBold,TextSize=12,ClipsDescendants=true})
-		place(out,0,-3,cw,29)
-		local function display()
-			if not out:IsFocused() then out.Text=string.format("%.7g",c.Value)..(o.Suffix or "") end
+		local out=make("TextBox",p,{Name="SliderValue",Text="",ClearTextOnFocus=false,BackgroundTransparency=1,
+			TextColor3=ink,Font=Enum.Font.GothamMedium,TextSize=13,ClipsDescendants=true,
+			TextXAlignment=Enum.TextXAlignment.Right})
+		place(out,cx,cy,cw,inputH)
+		make("UICorner",out,{CornerRadius=UDim.new(0,5)})
+		focusRing(win,out,out)
+		local function display(v)
+			if not out:IsFocused() then out.Text=string.format("%.7g",v)..(o.Suffix or "") end
 		end
 		out.Focused:Connect(function()
+			out.TextXAlignment=Enum.TextXAlignment.Center
 			out.Text=string.format("%.10g",c.Value)
 			out.CursorPosition=#out.Text+1
 			out.SelectionStart=1
 		end)
 		out.FocusLost:Connect(function()
 			if not out.Parent then return end
+			out.TextXAlignment=Enum.TextXAlignment.Right
 			if finiteNumber(out.Text) then c:Set(tonumber(out.Text)) end
-			display()
+			display(c.Value)
 		end)
-		local hit=box(p,x,y+hh-7,w,26,nil,nil,function() end)
-		local rail=box(hit,0,10,w,5,line,3)
-		local fill=box(rail,0,0,1,5,a,3)
-		local knob=box(hit,0,6,13,13,a,7)
-		box(knob,4,4,5,5,ink,3)
+		local hitH=if Input.TouchEnabled then 40 else 26
+		local hit=box(p,x,y+hh-3,w,hitH,nil,nil,function() end)
+		local rail=box(hit,7,hitH/2-2,w-14,4,line,2)
+		local fill=box(rail,0,0,0,4,a,2)
+		local knob=box(fill,0,0,14,14,a,10)
+		knob.AnchorPoint=Vector2.new(.5,.5)
+		knob.Position=UDim2.fromScale(1,.5)
+		local dot=box(knob,0,0,4,4,bg,2)
+		dot.AnchorPoint=Vector2.new(.5,.5)
+		dot.Position=UDim2.fromScale(.5,.5)
+		local over,held=false,false
+		local function resize()
+			local size=if held then 20 elseif over then 17 else 14
+			move(win,knob,if held then .08 else .14,{Size=px(size,size)})
+		end
+		hit.MouseEnter:Connect(function() if Input.MouseEnabled and not held then over=true resize() end end)
+		hit.MouseLeave:Connect(function() over=false resize() end)
 		local first=true
+		local span=o.Max-o.Min
+		local animating=false
+		-- Let the fill be the single clock for both the thumb and its numeric readout.
+		fill:GetPropertyChangedSignal("Size"):Connect(function()
+			if not animating or not out.Parent then return end
+			local v=o.Min+math.round(fill.Size.X.Scale*span/o.Step)*o.Step
+			display(math.clamp(v,o.Min,o.Max))
+		end)
 		c.Paint=function()
-			local f=math.clamp((c.Value-o.Min)/(o.Max-o.Min),0,1)
-			display()
-			local t=if first or win.Drag then 0 else .15
-			move(win,fill,t,{Size=px(math.round(f*w),5)})
-			move(win,knob,t,{Position=px(math.round(f*(w-13)),6)})
+			local f=math.clamp((c.Value-o.Min)/span,0,1)
+			animating=not (first or held or win.ReduceMotion)
 			first=false
+			if not animating then display(c.Value) end
+			move(win,fill,if animating then .15 else 0,{Size=UDim2.new(f,0,0,4)},0,function()
+				animating=false
+				if out.Parent then display(c.Value) end
+			end)
 		end
 		c.Paint()
 		local function slide(pos)
-			local f=math.clamp((pos.X-hit.AbsolutePosition.X)/math.max(1,hit.AbsoluteSize.X),0,1)
-			c:Set(o.Min+(o.Max-o.Min)*f)
+			local f=math.clamp((pos.X-rail.AbsolutePosition.X)/math.max(1,rail.AbsoluteSize.X),0,1)
+			c:Set(o.Min+span*f)
 		end
-		hit.InputBegan:Connect(function(i) if pointer(i) then first=true slide(i.Position) end end)
-		win:_drag(hit,slide)
-		total+=22
+		hit.InputBegan:Connect(function(i)
+			if pointer(i) then
+				held=true
+				if i.UserInputType==Enum.UserInputType.Touch then over=false end
+				resize()
+				slide(i.Position)
+				if animating then c.Paint() end
+			end
+		end)
+		win:_drag(hit,slide,function()
+			held=false
+			if knob.Parent then resize() end
+		end)
+		total+=hitH-3
 	elseif k=="Textbox" then
 		local field=make("TextBox",p,{Text=c.Value,PlaceholderText=o.Placeholder or "",ClearTextOnFocus=false,
-			TextSize=12,Font=Enum.Font.Gotham,TextColor3=ink,BackgroundColor3=line,BorderSizePixel=0,ClipsDescendants=true})
-		place(field,cx,cy,cw,30)
+			TextSize=12,Font=Enum.Font.Gotham,TextColor3=ink,PlaceholderColor3=dim,BackgroundColor3=bg,BorderSizePixel=0,ClipsDescendants=true})
+		place(field,cx,cy,cw,inputH)
+		focusRing(win,field,field)
 		make("UICorner",field,{CornerRadius=UDim.new(0,6)})
 		c.Paint=function() if field.Text~=c.Value then field.Text=c.Value end end
 		local previous=c.Value
@@ -2157,26 +2449,39 @@ local function row(win,p,c,y,w)
 			field.Text=c.Value
 		end)
 	elseif k=="Keybind" then
-		chip(p,if win.Binding==c then "Press key" else c.Value.Name,cx,cy,cw,30,win.Binding==c,a,function()
+		chip(p,if win.Binding==c then "Press key" else c.Value.Name,cx,cy,cw,inputH,win.Binding==c,a,function()
 			win.Binding=if win.Binding==c then nil else c
 			win:_queue()
 		end)
 	elseif dropdown or k=="ColorPicker" then
 		local b
 		if dropdown then
-			local value=if k=="MultiDropdown" then table.concat(c.Value,", ") else tostring(c.Value or "")
-			b=box(p,cx,cy,cw,30,panel:Lerp(line,.44),7,function() win:_dropdown(c,b) end)
+			b=box(p,cx,cy,cw,inputH,nil,6,function() win:_dropdown(c,b) end)
 			b.Name="Dropdown"
 			feedback(win,b)
-			outline(b)
-			label(b,if value=="" then "Select…" else value,8,0,cw-28,30,ink,12)
-			icon(b,"Down",cw-21,0,18,30,a)
+			local text=label(b,"",4,0,cw-27,inputH,ink,13)
+			text.TextXAlignment=if stacked then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
+			local arrow=box(b,cw-10,inputH/2,18,18,nil)
+			arrow.AnchorPoint=Vector2.new(.5,.5)
+			arrow.Rotation=if win.Open==c then 180 else 0
+			icon(arrow,"Down",0,0,18,18,dim)
+			c.Chevron=arrow
+			c.Paint=function()
+				local value=if k=="MultiDropdown" then table.concat(c.Value,", ") elseif c.Value==nil then "" else tostring(c.Value)
+				text.Text=if value=="" then "Select…" else value
+				text.TextColor3=if value=="" then dim else ink
+			end
 		else
-			b=box(p,cx+4,cy+3,32,24,c.Value,7,function() win:_color(c,b) end)
+			b=box(p,cx,cy-3,36,36,nil,6,function() win:_color(c,b) end)
 			b.Name="Swatch"
-			if o.AllowAlpha then b.BackgroundTransparency=1-c.Alpha end
-			outline(b)
+			local sample=box(b,4,7,28,22,c.Value,6)
+			outline(sample,line)
+			c.Paint=function()
+				sample.BackgroundColor3=c.Value
+				if o.AllowAlpha then sample.BackgroundTransparency=1-c.Alpha end
+			end
 		end
+		c.Paint()
 		c.Anchor=b
 	end
 	return describe(total,o.Description)
@@ -2194,41 +2499,44 @@ local function slideIn(win,pane,cover)
 end
 local function drawSection(win,parent,section,x,w,col)
 	local o=section.Options
-	local card=box(parent,x,0,w,1,themes[win.Theme][3],12)
+	local style=o.Style or win.Options.SectionStyle or "Default"
+	local flat=style=="Flat"
+	local card=box(parent,x,0,w,1,if flat then nil elseif style=="Subtle" then bg:Lerp(panel,.55) else panel,10)
 	card.Name=o.Title
 	section.Card=card
 	card.ClipsDescendants=true
-	outline(card)
-	make("UIGradient",card,{Color=ColorSequence.new(rgb(244,246,252),rgb(214,220,238)),Rotation=75})
+	if style=="Default" then outline(card,line).Transparency=.28 end
 	local h=math.max(44,measure(o.Title,w-65,15)+14)
 	local head=box(card,0,0,w,h,nil,8,function() section:SetCollapsed(not section.Collapsed) end)
 	feedback(win,head)
-	local badge=box(head,11,(h-24)/2,24,24,panel:Lerp(win.Accent,.15),7)
-	icon(badge,o.Icon or "Star",0,0,24,24,win.Accent)
-	label(head,o.Title,43,0,w-70,h,ink,14,true,false,true)
+	icon(head,o.Icon or "Star",10,(h-22)/2,22,22,dim)
+	label(head,o.Title,39,0,w-66,h,ink,14,true,false,true)
+	if not flat then box(card,12,h-1,w-24,1,line).BackgroundTransparency=.32 end
 	local arrow=box(head,w-21,h/2,18,18,nil)
 	arrow.AnchorPoint=Vector2.new(.5,.5)
 	icon(arrow,"Down",0,0,18,18,dim)
 	local rows={}
 	for _,c in section.Children do
-		if c.Hidden then continue end
 		local slot=box(card,0,h,w,0,nil)
 		slot.ClipsDescendants=true
 		c.Slot=slot
 		if c.Options.Tooltip then tooltip(win,slot,c.Options.Tooltip) end
 		local item={Slot=slot}
 		local function render()
+			c.UpdateTitle=nil c.Paint=nil
+			c.Anchor=nil
+			c.Chevron=nil
 			slot:ClearAllChildren()
-			if c.Kind~="Divider" then box(slot,12,0,w-24,1,line).BackgroundTransparency=.35 end
+			slot.Visible=not c.Hidden
 			item.Height=row(win,slot,c,0,w-24)
+			if not c.Paint then c.Paint=c.RefreshRow end
+		end
+		c.RefreshRow=function()
+			if not slot.Parent then return end
+			render()
+			if win.Reflow then win.Reflow() end
 		end
 		render()
-		if c.Kind=="Badge" or c.Kind=="Segmented" or c.Kind=="Dropdown" or c.Kind=="MultiDropdown" or c.Kind=="ColorPicker" then
-			c.Paint=function()
-				render()
-				if win.Reflow then win.Reflow() end
-			end
-		end
 		table.insert(rows,item)
 	end
 	local function layout(y,duration)
@@ -2283,8 +2591,7 @@ end
 local function strip(parent,items,current,x,y,w,h,accent)
 	local widths,total={},0
 	for i,t in items do
-		local text=t.Options.Title
-		widths[i]=math.max(68,Text:GetTextSize(text,13,boldFace,Vector2.new(2000,40)).X+22)
+		widths[i]=math.max(64,Text:GetTextSize(t.Options.Title,13,boldFace,Vector2.new(2000,40)).X+22)
 		total+=widths[i]+4
 	end
 	local actual=math.min(total+4,w)
@@ -2295,30 +2602,30 @@ local function strip(parent,items,current,x,y,w,h,accent)
 	place(s,x+(w-actual)/2,y,actual,h)
 	s.CanvasSize=px(total+4,0)
 	local win=current and current.Window
-	local group=current and current.Parent
 	local offset=4
+	local marker=box(s,offset,h-6,1,2,accent,1)
+	marker.Name="Indicator"
+	local entries={}
 	for i,t in items do
-		local selected=current==t
-		if selected then
-			local dest=px(offset,2)
-			local size=px(widths[i],h-5)
-			local marker=box(s,offset,2,widths[i],h-5,panel:Lerp(accent,.20),8)
-			marker.Name="Indicator"
-			outline(marker,panel:Lerp(accent,.37))
-			local prev=group.Marker
-			if prev and prev.Width==actual and win.Enter then
-				marker.Position=prev.Pos
-				marker.Size=prev.Size
-				move(win,marker,.22,{Position=dest,Size=size})
-			end
-			group.Marker={Pos=dest,Size=size,Width=actual}
-			s.CanvasPosition=Vector2.new(math.clamp(offset-(actual-widths[i])/2,0,math.max(0,total+4-actual)),0)
-		end
-		local button=box(s,offset,2,widths[i],h-5,nil,8,function() t:Select() end)
-		label(button,t.Options.Title,2,0,widths[i]-4,h-5,if selected then accent else dim,13,true,true)
+		local button=box(s,offset,1,widths[i],h-6,nil,6,function() t:Select() end)
+		local caption=label(button,t.Options.Title,2,0,widths[i]-4,h-6,dim,13,true,true)
+		entries[t]={Caption=caption,Offset=offset,Width=widths[i]}
 		if win then feedback(win,button) end
 		offset+=widths[i]+4
 	end
+	local prior
+	local function sync(nextTab)
+		local info=entries[nextTab]
+		if not info or prior==info then return end
+		if prior then move(win,prior.Caption,.12,{TextColor3=dim}) end
+		local duration=if prior then .19 else 0
+		move(win,info.Caption,duration,{TextColor3=accent})
+		move(win,marker,duration,{Position=px(info.Offset+10,h-6),Size=px(info.Width-20,2)})
+		move(win,s,duration,{CanvasPosition=Vector2.new(math.clamp(info.Offset-(actual-info.Width)/2,0,math.max(0,total+4-actual)),0)})
+		prior=info
+	end
+	sync(current)
+	return sync
 end
 
 -- Settings
@@ -2330,6 +2637,7 @@ function Window:_settings(l)
 		self:_queue()
 	end
 	local cover=box(self.Chrome,0,0,l.W,l.H,bg,14,close)
+	self.Cover=cover
 	cover.BackgroundTransparency=.26
 	local w=math.min(l.W-12,308)
 	local h=math.min(l.H-12,490)
@@ -2463,6 +2771,7 @@ end
 
 local function overlay(win,l)
 	local cover=box(win.Chrome,0,0,l.W,l.H,bg,14,function() win.Modal=nil win:_queue() end)
+	win.Cover=cover
 	cover.BackgroundTransparency=.28
 	local w=math.min(324,l.W-16)
 	local close=win.Modal=="Close"
@@ -2499,7 +2808,8 @@ local function drawSidebar(win,l,chrome,sideOld)
 	local side,bar,h,a=l.Side,l.Header,l.H,win.Accent
 	win.Side.Visible=side>0
 	if side==0 then
-		strip(chrome,win.Children,win.Page,4,bar+2,l.W-8,40,a)
+		local sync=strip(chrome,win.Children,win.Page,4,bar+2,l.W-8,40,a)
+		win.SyncSidebar=function() sync(win.Page) end
 		return
 	end
 	local compact=side<100
@@ -2508,10 +2818,50 @@ local function drawSidebar(win,l,chrome,sideOld)
 	local top=bar+(if search then 56 else 6)
 	local view=h-top-(if footer then 62 else 7)
 	place(win.Side,0,top,side,view)
-	box(chrome,side,bar,1,h-bar,line)
+	win.Side.BackgroundColor3=sidebar
+	win.Side.BackgroundTransparency=win.Transparency
+	win.SideTop=box(chrome,0,bar,side,top-bar,sidebar)
+	win.SideTop.BackgroundTransparency=win.Transparency
+	win.SideBottom=box(chrome,0,top+view,side,h-top-view,sidebar)
+	win.SideBottom.BackgroundTransparency=win.Transparency
+	box(chrome,side,bar,1,h-bar,line).BackgroundTransparency=.3
+	local items,marker,selection,input={},nil,nil,nil
+	local function paint(item,on,duration)
+		local color=if on then a else dim
+		if item.Title then move(win,item.Title,duration,{TextColor3=if on then ink else dim}) end
+		local glyph=item.Icon
+		if glyph:IsA("ImageLabel") then move(win,glyph,duration,{ImageColor3=color})
+		elseif glyph:IsA("TextLabel") then move(win,glyph,duration,{TextColor3=color})
+		else
+			for _,path in glyph:GetChildren() do
+				if path:IsA("Path2D") then move(win,path,duration,{Color3=color}) end
+			end
+		end
+	end
+	local function selectPage(scrollY,instant)
+		local item=items[win.Page]
+		if not item or not marker then return end
+		if selection==item then return end
+		if selection then paint(selection,false,.13) end
+		selection=item
+		paint(item,true,if instant then 0 else .13)
+		marker.Visible=true
+		move(win,marker,if instant then 0 else .19,{Position=px(9,item.Y),Size=px(side-18,item.Height)})
+		if instant and not win.Enter then return end
+		local offset=math.clamp(scrollY,math.min(item.Y,math.max(0,item.Y+item.Height-view)),item.Y)
+		win.Side.CanvasPosition=Vector2.new(0,offset)
+	end
 	local function populate(query,old)
 		win.Side:ClearAllChildren()
+		items,marker,selection={},nil,nil
 		if query~="" then results(win,win.Side,side,query,view) return end
+		marker=box(win.Side,9,0,side-18,38,sidebar:Lerp(a,.12),7)
+		marker.Name="PrismIndicator"
+		marker.Visible=false
+		local edge=box(marker,0,0,3,16,a,1)
+		edge.Position=UDim2.new(0,0,.5,-8)
+		local tip=box(edge,1,12,3,7,a,1)
+		tip.Rotation=-32
 		local y,last=2,nil
 		for _,page in win.Children do
 			local o=page.Options
@@ -2520,49 +2870,44 @@ local function drawSidebar(win,l,chrome,sideOld)
 				last=o.Group
 				y+=28
 			end
-			local active=page==win.Page
 			local name=o.Title
-			local ph=if compact then 40 else math.max(37,measure(name,side-60,14)+10)
-			local b=box(win.Side,10,y,side-20,ph,if active then bg:Lerp(a,.155) else nil,7,function()
+			local ph=math.max(if Input.TouchEnabled then 42 else 37,if compact then 40 else measure(name,side-60,14)+10)
+			local b=box(win.Side,10,y,side-20,ph,nil,7,function()
 				win.Query=""
 				page:Select()
 			end)
 			b.Name=o.Title
 			if compact then tooltip(win,b,o.Title) end
+			local glyph=icon(b,o.Icon or "Star",7,0,22,ph,dim)
+			-- The selection owns icon tint. Hover only affects the button surface.
+			glyph.Name="PageIcon"
+			local title=if compact then nil else label(b,name,34,0,side-59,ph,dim,13,false,false,true)
+			items[page]={Y=y,Height=ph,Title=title,Icon=glyph}
 			feedback(win,b)
-			if active then
-				if win.Enter then old=math.clamp(old,math.max(0,y+ph-view),y) end
-				local edge=box(b,0,(ph-18)/2,3,18,a,2)
-				if win.Enter and win.LastSideY and query=="" then
-					local goal=edge.Position
-					edge.Position=goal+px(0,win.LastSideY-y)
-					move(win,edge,.22,{Position=goal})
-					local color=b.BackgroundColor3
-					b.BackgroundColor3=bg
-					move(win,b,.19,{BackgroundColor3=color})
-				end
-				if query=="" then win.LastSideY=y end
-			end
-			icon(b,o.Icon or "Star",7,0,22,ph,if active then a else dim)
-			if not compact then label(b,name,34,0,side-59,ph,if active then a else ink,13,active,false,true) end
 			y+=ph+3
 		end
 		if y==2 then label(win.Side,"No matches",12,0,side-24,32,dim,12) end
 		resizeCanvas(win.Side,side,y+4,view,old)
+		selectPage(old,true)
 	end
 	populate(if search then win.Query else "",sideOld)
 	if search then
 		local field=box(chrome,12,bar+12,side-24,34,panel,8)
-		outline(field)
 		icon(field,"Search",6,0,20,34,dim)
-		local input=make("TextBox",field,{Name="Search",Text=win.Query,PlaceholderText="Search all…",
+		input=make("TextBox",field,{Name="Search",Text=win.Query,PlaceholderText="Search all…",
 			Font=Enum.Font.GothamMedium,TextSize=12,TextColor3=ink,PlaceholderColor3=dim,
 			BackgroundTransparency=1,ClearTextOnFocus=false,ClipsDescendants=true,TextXAlignment=Enum.TextXAlignment.Left})
 		place(input,31,0,side-62,34)
+		ringFor(input,field)
 		input:GetPropertyChangedSignal("Text"):Connect(function()
+			if not input.Parent or string.lower(input.Text)==win.Query then return end
 			win.Query=string.lower(input.Text)
 			populate(win.Query,0)
 		end)
+	end
+	win.SyncSidebar=function()
+		if search and input.Text~=win.Query then input.Text=win.Query end
+		if not marker then populate(win.Query,0) else selectPage(win.Side.CanvasPosition.Y,false) end
 	end
 	if footer then
 		box(chrome,14,h-60,side-28,1,line)
@@ -2598,51 +2943,35 @@ local function dashboard(win,l,page)
 	local o=page.Options.Banner
 	local w,a=l.Body-8,win.Accent
 	local small=w<360
-	local tw=w-(if small then 90 else 142)
+	local d=if small then 34 else 48
+	local tw=w-d-(if small then 50 else 76)
 	local title=o.Title or page.Options.Title
 	local subtitle=o.Subtitle or ""
-	local th=math.max(30,measure(title,tw,22))
-	local sh=measure(subtitle,tw,13)
-	local h=math.max(130,th+sh+68)
-	local banner=box(win.Scroll,1,2,w,h,Color3.new(1,1,1),12)
+	local eyebrow=if o.Badge and o.Badge~="" then math.max(18,measure(o.Badge,tw,11)) else 0
+	local th=math.max(28,measure(title,tw,21))
+	local sh=if subtitle~="" then measure(subtitle,tw,13)+3 else 0
+	local h=math.max(84,eyebrow+th+sh+30)
+	local banner=box(win.Scroll,1,2,w,h,panel,10)
 	banner.Name="Banner"
-	outline(banner,line)
-	make("UIGradient",banner,{Color=ColorSequence.new({
-		ColorSequenceKeypoint.new(0,if bg.R>.5 then panel else rgb(14,24,45)),
-		ColorSequenceKeypoint.new(.6,bg:Lerp(a,.18)),
-		ColorSequenceKeypoint.new(1,bg:Lerp(a,.38)),
-	}),Rotation=16})
 	banner.ClipsDescendants=true
-	local d=if small then 46 else 64
-	local cx,cy=w-(if small then 40 else 78),math.floor(h/2)
-	for i=1,3 do
-		local r=d/2+i*18
-		local ring=box(banner,cx-r,cy-r,r*2,r*2,nil,r)
-		outline(ring,a).Transparency=.65+i*.08
+	local cx=w-(if small then 36 else 56)
+	-- Carry the diagonal of the V into the edge of the header.
+	for i=1,2 do
+		local facet=box(banner,cx-d*.8+(i-1)*d*.72,-h/2,d*.62,2*h,a)
+		facet.Rotation=27
+		facet.BackgroundTransparency=if i==1 then .95 else .88
 	end
-	for i=1,20 do
-		local n=if i%6==0 then 3 else 1
-		local star=box(banner,w-10-(i*47)%math.floor(w*.43),8+(i*71)%(h-16),n,n,ink,2)
-		star.BackgroundTransparency=.32+.11*(i%5)
-	end
-	local badge=box(banner,16,16,math.min(133,w-32),22,bg:Lerp(a,.14),11)
-	outline(badge,a).Transparency=.58
-	label(badge,o.Badge or "VELTARA  /  PRISM",4,0,math.min(125,w-40),22,a,11,true,true)
-	label(banner,title,16,45,tw,th,ink,20,true,false,true)
-	label(banner,subtitle,16,51+th,tw,sh,dim,13,false,false,true)
-	local tile=box(banner,cx-d/2,cy-d/2,d,d,if bg.R>.5 then bg else rgb(17,24,39),16)
-	outline(tile,panel:Lerp(a,.56))
-	if o.Image then picture(tile,o.Image,4,4,d-8,d-8) else logo(tile,win.Options.Logo,d*.19,d*.19,math.floor(d*.62)) end
-	if win.Enter and not win.ReduceMotion then
-		local dest=tile.Position
-		tile.Position=dest+px(10,0)
-		move(win,tile,.36,{Position=dest})
-	end
-	local y=h+14
+	local y=math.floor((h-eyebrow-th-sh)/2)
+	if eyebrow>0 then label(banner,o.Badge,16,y,tw,eyebrow,dim,11,true,false,true) end
+	label(banner,title,16,y+eyebrow,tw,th,ink,20,true,false,true)
+	if sh>0 then label(banner,subtitle,16,y+eyebrow+th+3,tw,sh-3,dim,13,false,false,true) end
+	local x,top=cx-d/2,math.floor((h-d)/2)
+	if o.Image then picture(banner,o.Image,x,top,d,d) else logo(banner,win.Options.Logo,x,top,d) end
+	y=h+8
 	local stats=o.Stats
 	if o.LiveStats then
 		stats={{Title="FPS",Value="—"},{Title="Ping",Value="—"},{Title="Session",Value="00:00:00"},
-			{Title="Version",Value=o.Version or win.Options.Version or Veltara.Version or "2.7.0"}}
+			{Title="Version",Value=o.Version or win.Options.Version or Veltara.Version or "2.8.0"}}
 	elseif stats==nil then
 		local count=0
 		for _,p in win.Children do count+=#p.Children end
@@ -2650,43 +2979,41 @@ local function dashboard(win,l,page)
 	end
 	if stats and #stats>0 then
 		local cols=math.min(if w<210 then 1 elseif w<465 then 2 else 4,#stats)
-		local n=math.ceil(#stats/cols)*62
-		local bar=box(win.Scroll,1,y,w,n,panel,10)
+		local n=math.ceil(#stats/cols)*54
+		local bar=box(win.Scroll,1,y,w,n,nil)
 		bar.Name="Stats"
-		outline(bar)
+		box(bar,0,n-1,w,1,line)
 		local labels={}
 		for i,v in stats do
 			local width=math.floor(w/cols)
-			local x,sy=(i-1)%cols*width,math.floor((i-1)/cols)*62
-			if x>0 then box(bar,x,sy+14,1,34,line) end
-			label(bar,string.upper(v.Title),x+12,sy+8,width-20,19,dim,11,true)
-			labels[i]=label(bar,tostring(v.Value),x+12,sy+27,width-20,24,v.Color or (if i%2==1 then a else ink),15,true)
+			local x,sy=(i-1)%cols*width,math.floor((i-1)/cols)*54
+			if x>0 then box(bar,x,sy+12,1,30,line) end
+			label(bar,v.Title,x+12,sy+5,width-20,19,dim,12)
+			labels[i]=label(bar,tostring(v.Value),x+12,sy+24,width-20,24,v.Color or ink,15,true)
 		end
 		if o.LiveStats then liveStats(win,labels) end
-		y+=n+12
+		y+=n+10
 	end
 	if o.QuickJump~=false and #win.Children>1 then
 		local jumps=box(win.Scroll,1,y,w,1,panel,10)
 		jumps.Name="QuickJump"
-		outline(jumps)
-		label(jumps,"Quick Jump",14,4,w-28,34,ink,15,true)
-		local cols=if w<344 then 1 else 2
+		label(jumps,"Quick Jump",14,4,w-28,34,ink,14,true)
+		local cols=if w<354 then 1 else 2
 		local width=math.floor((w-24-8*(cols-1))/cols)
-		local n,offset=0,40
-		local height=42
+		local n,offset=0,36
+		local height=if Input.TouchEnabled then 44 else 38
 		for _,p in win.Children do
 			if p==page then continue end
 			local x=12+(n%cols)*(width+8)
-			local b=box(jumps,x,offset,width,height,bg,7,function() p:Select() end)
-			outline(b)
+			local b=box(jumps,x,offset,width,height,nil,6,function() p:Select() end)
 			feedback(win,b)
-			icon(b,p.Options.Icon or "Star",8,0,22,height,a)
-			label(b,p.Options.Title,36,0,width-66,height,ink,13,true)
-			icon(b,"Right",width-27,0,18,height,dim)
+			icon(b,p.Options.Icon or "Star",4,0,22,height,dim)
+			label(b,p.Options.Title,32,0,width-58,height,ink,13)
+			icon(b,"Right",width-22,0,18,height,dim)
 			n+=1
-			if n%cols==0 then offset+=height+7 end
+			if n%cols==0 then offset+=height+1 end
 		end
-		if n%cols~=0 then offset+=height+7 end
+		if n%cols~=0 then offset+=height+1 end
 		jumps.Size=px(w,offset+6)
 		y+=offset+18
 	end
@@ -2694,12 +3021,11 @@ local function dashboard(win,l,page)
 		if type(content)=="table" then content=table.concat(content,"\n") end
 		if not content or content=="" then return end
 		local height=measure(content,w-28,13)
-		local card=box(win.Scroll,1,y,w,height+50,panel,10)
+		local card=box(win.Scroll,1,y,w,height+44,nil)
 		card.Name=name
-		outline(card)
 		label(card,name,14,4,w-28,32,ink,14,true)
 		label(card,content,14,36,w-28,height,dim,13,false,false,true)
-		y+=height+62
+		y+=height+50
 	end
 	detail("Changelog",o.Changelog)
 	detail("Credits",o.Credits)
@@ -2708,7 +3034,6 @@ local function dashboard(win,l,page)
 		if invite:match("^[%w_%-]+$") then invite="https://discord.gg/"..invite end
 		local card=box(win.Scroll,1,y,w,82,panel,10)
 		card.Name="Discord"
-		outline(card)
 		label(card,"Discord invite",14,4,w-28,28,ink,14,true)
 		local field=inputBox(card,"Invite","",12,35,w-24,35)
 		field.Text=invite
@@ -2728,7 +3053,6 @@ end
 -- Render
 function Window:_draw()
 	finish(self)
-	self:_clean(true)
 	paletteFor(self)
 	local size=self.Root.AbsoluteSize
 	if size.X<1 or size.Y<1 then return end
@@ -2745,21 +3069,39 @@ function Window:_draw()
 	self.TipTarget=nil
 	self.Main.BackgroundColor3=themes[self.Theme][2]
 	self.Main.BackgroundTransparency=self.Transparency
-	self.BellDot=nil
+	if self.BellDot and not self.BellDot.Parent then self.BellDot=nil end
 	self:_gem()
+	-- Geometry changes rebuild the shell. Page and tab state have narrower lifetimes.
+	local signature=table.concat({size.X,size.Y,w,h,scale,l.Side,self.Theme,self.Font,a:ToHex(),self.Revision or 0,tostring(self.Full),self.Options.Title or ""},"|")
+	local rebuild=self.ShellKey~=signature
+	self.ShellKey=signature
+	local page=self.Page
+	local pageChanged=rebuild or self.LastPage~=page
+	local contentChanged=pageChanged or self.Displayed~=current
 	local old=self.Scroll.CanvasPosition.Y
 	local sideOld=self.Side.CanvasPosition.Y
-	if self.Displayed then
-		for _,section in self.Displayed.Children do
-			section.Card=nil
-			for _,c in section.Children do c.Paint=nil c.Anchor=nil c.Slot=nil end
+	if contentChanged then
+		self:_clean(true)
+		if self.Displayed then
+			for _,section in self.Displayed.Children do
+				section.Card=nil
+				for _,c in section.Children do c.UpdateTitle=nil c.Paint=nil c.Anchor=nil c.Slot=nil c.RefreshRow=nil c.Chevron=nil end
+			end
 		end
+		self.Displayed=nil
+		self.Reflow=nil
+		self.Scroll:ClearAllChildren()
 	end
-	self.Displayed=nil
-	self.Reflow=nil
-	self.Chrome:ClearAllChildren()
-	self.Scroll:ClearAllChildren()
-	self.Side:ClearAllChildren()
+	if self.Cover then self.Cover:Destroy() self.Cover=nil end
+	if rebuild then
+		self.BellDot=nil
+		self.Chrome:ClearAllChildren()
+		self.SyncSidebar=nil
+		self.Side:ClearAllChildren()
+	elseif pageChanged and self.PageNodes then
+		for _,node in self.PageNodes do node:Destroy() end
+	end
+	self.LastPage=page
 	local pw,ph=w*scale,h*scale
 	local pos=self.Pos or (size-Vector2.new(pw,ph))/2
 	place(self.Main,math.clamp(pos.X,0,math.max(0,size.X-pw)),math.clamp(pos.Y,0,math.max(0,size.Y-ph)),w,h)
@@ -2775,45 +3117,77 @@ function Window:_draw()
 	self.Started=true
 	local chrome=self.Chrome
 	chrome.Size=px(w,h)
-	local head=box(chrome,0,0,w,bar,Color3.new(1,1,1),14)
-	make("UIGradient",head,{Color=ColorSequence.new(bg:Lerp(a,.09),bg:Lerp(panel,.26))})
-	local origin
-	local right=w-9
-	local function tool(name,action,mark)
-		right-=35
-		local b=box(head,right,(bar-34)/2,33,34,nil,7,action)
-		b.Name=name
-		feedback(self,b,if name=="Close" then rgb(255,108,134) else a)
-		icon(b,name,0,0,33,34,if mark then a else dim)
-		tooltip(self,b,if name=="Minus" then "Minimize" elseif name=="Bell" then "Notifications" else name)
-		if name=="Bell" then
-			self.BellDot=box(b,23,6,6,6,a,4)
-			self.BellDot.Visible=self.Unread==true
+	if rebuild then
+		local head=box(chrome,0,0,w,bar,Color3.new(1,1,1),14)
+		make("UIGradient",head,{Color=ColorSequence.new(bg:Lerp(a,.09),bg:Lerp(panel,.26))})
+		local origin
+		local right=w-9
+		local function tool(name,action,mark)
+			right-=35
+			local b=box(head,right,(bar-34)/2,33,34,nil,7,action)
+			b.Name=name
+			feedback(self,b,if name=="Close" then rgb(255,108,134) else a)
+			icon(b,name,0,0,33,34,if mark then a else dim)
+			tooltip(self,b,if name=="Minus" then "Minimize" elseif name=="Bell" then "Notifications" else name)
+			if name=="Bell" then
+				self.BellDot=box(b,23,6,6,6,a,4)
+				self.BellDot.Visible=self.Unread==true
+			end
 		end
+		tool("Close",function() self.Binding=nil self.Modal="Close" self.Settings=false self:_queue() end)
+		if w>=420 then tool("Expand",function() self.Full=not self.Full self.Pos=nil self:_queue() end,self.Full) end
+		tool("Minus",function() self:Minimize() end)
+		tool("Settings",function() self.Modal=nil self.Binding=nil self.Settings=not self.Settings self:_queue() end,self.Settings)
+		if w>=360 then tool("Bell",function() self.Binding=nil self.Modal="Inbox" self.Unread=false self.Settings=false self:_queue() end,self.Unread) end
+		if l.Side<100 or h<390 then tool("Search",function() self:OpenSearch() end) end
+		if l.Side>0 then tool("Sidebar",function() self.Collapsed=not self.Collapsed self:_queue() end,self.Collapsed) end
+		local drag=box(head,0,0,right,bar,nil,nil,function() end)
+		self:_drag(drag,function(_,delta)
+			if self.Intro then finish(self) end
+			origin=origin or self.Main.AbsolutePosition-self.Root.AbsolutePosition
+			self.Pos=Vector2.new(math.clamp(origin.X+delta.X,0,math.max(0,size.X-pw)),math.clamp(origin.Y+delta.Y,0,math.max(0,size.Y-ph)))
+			self.Main.Position=px(self.Pos.X,self.Pos.Y)
+			self.Rest=self.Main.Position
+		end,function() origin=nil end)
+		logo(drag,self.Options.Logo,16,(bar-26)/2,26)
+		local title=self.Options.Title or "VELTARA  02"
+		local tw=math.min(right-53,textWidth(title,16)+6)
+		label(drag,title,52,0,tw,bar,ink,15,true)
+		if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v2.8",tw+60,0,right-tw-68,bar,dim,13) end
+		box(chrome,0,bar-1,w,1,line)
+		drawSidebar(self,l,chrome,sideOld)
+		if not self.Full and size.X>=620 and size.Y>=410 then
+			local grip=box(chrome,w-20,h-19,20,19,nil,nil,function() end)
+			grip.Name="Resize"
+			for i=1,3 do
+				for j=1,i do box(grip,15-(j-1)*4,3+i*4,2,2,dim) end
+			end
+			local frame
+			self:_drag(grip,function(_,delta)
+				if not frame then
+					self.Pos=self.Main.AbsolutePosition-self.Root.AbsolutePosition
+					frame=box(self.Root,self.Pos.X,self.Pos.Y,pw,ph,a,14)
+					frame.BackgroundTransparency=.92
+					outline(frame,a)
+				end
+				frame.Size=px(math.clamp(pw+delta.X,math.min(pw,600*scale),math.max(pw,size.X-self.Pos.X-8)),
+					math.clamp(ph+delta.Y,math.min(ph,380*scale),math.max(ph,size.Y-self.Pos.Y-8)))
+			end,function()
+				if frame then
+					self.CustomSize=Vector2.new(frame.Size.X.Offset,frame.Size.Y.Offset)/scale
+					frame:Destroy()
+					frame=nil
+					self:_queue()
+				end
+			end)
+		end
+	elseif self.SyncSidebar then self.SyncSidebar() end
+	if self.BellDot then self.BellDot.Visible=self.Unread==true end
+	if self.LastBinding~=self.Binding then
+		if self.LastBinding and self.LastBinding.RefreshRow then self.LastBinding:RefreshRow() end
+		if self.Binding and self.Binding.RefreshRow then self.Binding:RefreshRow() end
+		self.LastBinding=self.Binding
 	end
-	tool("Close",function() self.Binding=nil self.Modal="Close" self.Settings=false self:_queue() end)
-	if w>=420 then tool("Expand",function() self.Full=not self.Full self.Pos=nil self:_queue() end,self.Full) end
-	tool("Minus",function() self:Minimize() end)
-	tool("Settings",function() self.Modal=nil self.Binding=nil self.Settings=not self.Settings self:_queue() end,self.Settings)
-	if w>=360 then tool("Bell",function() self.Binding=nil self.Modal="Inbox" self.Unread=false self.Settings=false self:_queue() end,self.Unread) end
-	if l.Side<100 or h<390 then tool("Search",function() self:OpenSearch() end) end
-	if l.Side>0 then tool("Sidebar",function() self.Collapsed=not self.Collapsed self:_queue() end,self.Collapsed) end
-	local drag=box(head,0,0,right,bar,nil,nil,function() end)
-	self:_drag(drag,function(_,delta)
-		if self.Intro then finish(self) end
-		origin=origin or self.Main.AbsolutePosition-self.Root.AbsolutePosition
-		self.Pos=Vector2.new(math.clamp(origin.X+delta.X,0,math.max(0,size.X-pw)),math.clamp(origin.Y+delta.Y,0,math.max(0,size.Y-ph)))
-		self.Main.Position=px(self.Pos.X,self.Pos.Y)
-		self.Rest=self.Main.Position
-	end,function() origin=nil end)
-	logo(drag,self.Options.Logo,16,(bar-26)/2,26)
-	local title=self.Options.Title or "VELTARA  02"
-	local tw=math.min(right-53,textWidth(title,16)+6)
-	label(drag,title,52,0,tw,bar,ink,15,true)
-	if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v2.7",tw+60,0,right-tw-68,bar,dim,13) end
-	box(chrome,0,bar-1,w,1,line)
-	drawSidebar(self,l,chrome,sideOld)
-	local page=self.Page
 	if not page then return end
 	local left=l.Side+l.Pad
 	local tab=page.Tab
@@ -2823,77 +3197,60 @@ function Window:_draw()
 		l.Top+=36
 		l.View-=36
 	elseif separate then margin=0 end
-	if margin>0 then
-		local ty=if separate then bar+1 else l.Top-45
-		local titleLabel=label(chrome,page.Options.Title,left,ty,if separate then l.Body-80 else margin-6,36,ink,18,true)
-		if separate and margin>l.Body-80 then
-			titleLabel.TextScaled=true
-			make("UITextSizeConstraint",titleLabel,{MinTextSize=11,MaxTextSize=18})
-		end
-		titleLabel.Name="PageTitle"
-		local reset=chip(chrome,"Reset",left+l.Body-66,ty+2,65,32,false,a,function()
-			if tab then
-				for _,section in tab.Children do
-					for _,c in section.Children do
-						if c.Kind~="Progress" and c.Kind~="Badge" and (c.Initial~=nil or c.Options.AllowNull) then c:Set(c.Initial,nil,c.InitialAlpha) end
+	if pageChanged then
+		local retained={}
+		for _,node in chrome:GetChildren() do retained[node]=true end
+		if margin>0 then
+			local ty=if separate then bar+1 else l.Top-45
+			local titleLabel=label(chrome,page.Options.Title,left,ty,if separate then l.Body-80 else margin-6,36,ink,19,true)
+			if separate and margin>l.Body-80 then
+				titleLabel.TextScaled=true
+				make("UITextSizeConstraint",titleLabel,{MinTextSize=11,MaxTextSize=19})
+			end
+			titleLabel.Name="PageTitle"
+			local reset=chip(chrome,"Reset",left+l.Body-66,ty+2,65,32,false,a,function()
+				if page.Tab then
+					for _,section in page.Tab.Children do
+						for _,c in section.Children do
+							if c.Kind~="Progress" and c.Kind~="Badge" and (c.Initial~=nil or c.Options.AllowNull) then c:Set(c.Initial,nil,c.InitialAlpha) end
+						end
 					end
 				end
-			end
-			self:_navigate()
-		end)
-		reset.Name="Reset"
-		feedback(self,reset)
-	end
-	local inset=if separate then 0 else margin
-	strip(chrome,page.Children,tab,left+inset,l.Top-44,l.Body-2*inset,38,a)
-	place(self.Scroll,left,l.Top,l.Body,l.View)
-	local base=if page.Options.Banner then dashboard(self,l,page) else 2
-	local height=sections(self,tab,l,base)
-	if not self.ReduceMotion and self.PrevSide and self.PrevSide~=l.Side and self.PrevWidth==w then
-		local target=self.Scroll.Position
-		self.Scroll.Position=target+px(math.sign(self.PrevSide-l.Side)*24,0)
-		move(self,self.Scroll,.21,{Position=target,CanvasSize=px(0,height)})
-	end
-	self.PrevSide,self.PrevWidth=l.Side,w
-	resizeCanvas(self.Scroll,l.Body,height,l.View,old)
+				self:_navigate()
+			end)
+			reset.Name="Reset"
+			feedback(self,reset)
+		end
+		local inset=if separate then 0 else margin
+		self.SyncTabs=strip(chrome,page.Children,tab,left+inset,l.Top-44,l.Body-2*inset,38,a)
+		self.PageNodes={}
+		for _,node in chrome:GetChildren() do if not retained[node] then table.insert(self.PageNodes,node) end end
+	elseif self.SyncTabs then self.SyncTabs(tab) end
+	if contentChanged then
+		place(self.Scroll,left,l.Top,l.Body,l.View)
+		local base=if page.Options.Banner then dashboard(self,l,page) else 2
+		local height=sections(self,tab,l,base)
+		if not self.ReduceMotion and self.PrevSide and self.PrevSide~=l.Side and self.PrevWidth==w then
+			local target=self.Scroll.Position
+			self.Scroll.Position=target+px(math.sign(self.PrevSide-l.Side)*24,0)
+			move(self,self.Scroll,.21,{Position=target,CanvasSize=px(0,height)})
+		end
+		self.PrevSide,self.PrevWidth=l.Side,w
+		resizeCanvas(self.Scroll,l.Body,height,l.View,old)
+	elseif self.FocusResult and self.Reflow then self.Reflow(true) end
 	if self.FocusResult then
 		focusMatch(self,self.FocusResult)
 		self.FocusResult=nil
-	elseif self.Enter and not self.ReduceMotion then
+	elseif self.Enter and contentChanged and not self.ReduceMotion then
 		for i,card in self.Scroll:GetChildren() do
 			if card:IsA("Frame") and card.Position.Y.Offset<l.View then
 				local dest=card.Position
-				card.Position=dest+px(0,10)
-				move(self,card,.23,{Position=dest},math.min(i-1,4)*.022)
+				card.Position=dest+px(0,5)
+				move(self,card,.18,{Position=dest})
 			end
 		end
 	end
 	self.Enter=false
-	if not self.Full and size.X>=620 and size.Y>=410 then
-		local grip=box(chrome,w-20,h-19,20,19,nil,nil,function() end)
-		grip.Name="Resize"
-		for i=1,3 do
-			for j=1,i do box(grip,15-(j-1)*4,3+i*4,2,2,dim) end
-		end
-		local frame
-		self:_drag(grip,function(_,delta)
-			if not frame then
-				self.Pos=self.Main.AbsolutePosition-self.Root.AbsolutePosition
-				frame=box(self.Root,self.Pos.X,self.Pos.Y,pw,ph,a,14)
-				frame.BackgroundTransparency=.92
-				outline(frame,a)
-			end
-			frame.Size=px(math.clamp(pw+delta.X,math.min(pw,600*scale),math.max(pw,size.X-self.Pos.X-8)),
-				math.clamp(ph+delta.Y,math.min(ph,380*scale),math.max(ph,size.Y-self.Pos.Y-8)))
-		end,function()
-			if frame then
-				self.CustomSize=Vector2.new(frame.Size.X.Offset,frame.Size.Y.Offset)/scale
-				frame:Destroy()
-				frame=nil
-				self:_queue()
-			end
-		end)
-	end
 	if self.Settings then self:_settings(l) elseif self.Modal then overlay(self,l) end
 end
 
@@ -2928,7 +3285,8 @@ function Veltara:CreateWindow(options)
 		DisplayOrder=options.DisplayOrder or 10,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
 	self.Root=box(self.Gui,0,0,1,1)
 	self.Root.Size=UDim2.fromScale(1,1)
-	self.Main=box(self.Root,0,0,1,1,bg,14)
+	self.Main=make("CanvasGroup",self.Root,{Name="Window",Size=px(1,1),BackgroundColor3=bg,BorderSizePixel=0})
+	make("UICorner",self.Main,{CornerRadius=UDim.new(0,14)})
 	self.Scale=make("UIScale",self.Main,{Scale=1})
 	self.Main.BackgroundTransparency=self.Transparency
 	self:SetBlur(options.Blur)
@@ -2954,8 +3312,26 @@ function Veltara:CreateWindow(options)
 			self.GemPos=Vector2.new(math.clamp(gemStart.X+delta.X,0,math.max(0,limit.X)),math.clamp(gemStart.Y+delta.Y,0,math.max(0,limit.Y)))
 			self.Gem.Position=px(self.GemPos.X,self.GemPos.Y)
 		end
-	end,function() gemStart=nil end)
-	self.Gem.InputBegan:Connect(function(i) if pointer(i) then self.Moved=false end end)
+	end,function()
+		gemStart=nil
+		self:_pressGem(false)
+		if self.Moved then self:_saveGem() end
+	end)
+	self.Gem.InputBegan:Connect(function(i)
+		if pointer(i) and not self.Flying then
+			move(self,self.Gem,0,{Position=self.Gem.Position})
+			self.GemPos=self.Gem.AbsolutePosition-self.Root.AbsolutePosition
+			self.Moved=false
+			self:_pressGem(true)
+		end
+	end)
+	if Input.TouchEnabled then
+		connect(Input:GetPropertyChangedSignal("PreferredInput"),function()
+			for _,c in self.Shortcuts do
+				if c.Kind=="Toggle" then c:_refresh() end
+			end
+		end)
+	end
 	connect(Input.InputChanged,function(i)
 		local d=self.Drag
 		if d and (i==d.Input or (d.Input.UserInputType==Enum.UserInputType.MouseButton1 and i.UserInputType==Enum.UserInputType.MouseMovement)) then
@@ -3031,7 +3407,7 @@ end
 
 -- API
 -- Compatibility adapters share the same objects and state as the compact API.
-Veltara.Version="2.7.0"
+Veltara.Version="2.8.0"
 Window.AddPage=Window.CreatePage
 Page.AddTab=Page.CreateTab
 Tab.AddSection=Tab.CreateSection
@@ -3090,7 +3466,9 @@ return library
 end)()
 local window = VeltaraUI:CreateWindow({
 	Title = "VeltaraHub",
-	Subtitle = "Prism Blue  ·  v2.7",
+	Subtitle = "Prism Blue  ·  v2.8",
+	GemSnap = true,
+	RememberGemPosition = true,
 	ConfigId = "PrismGallery",
 	AutoSave = true,
 	Loading = true,
@@ -3111,8 +3489,8 @@ end
 
 local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Dashboard",
 	Banner={Title="Welcome back, "..game:GetService("Players").LocalPlayer.DisplayName,
-		Subtitle="Prism Blue  ·  Component gallery",Badge="VELTARA HUB",LiveStats=true,
-		Changelog={"2.7  ·  Live dashboard and interactive demos","2.6  ·  Personalization and profile management","2.5  ·  Dynamic controls and dialogs"},
+		Subtitle="Component gallery",LiveStats=true,
+		Changelog={"2.8  ·  Gem snapping and new section styles","2.7  ·  Live dashboard and Playground","2.6  ·  Saved profiles"},
 		Credits={"VeltaraHub  ·  Prism Blue"},
 		-- DiscordInvite = "YOUR_INVITE_CODE",
 	}})
@@ -3122,14 +3500,14 @@ local notifications=quick:CreateToggle({Title="Notifications",Default=true,Flag=
 	Keybind=Enum.KeyCode.G,Tooltip="Press G to toggle demo notifications. Click the key to rebind.",Callback=log("Notifications")})
 quick:CreateButton({Title="Test notification",Callback=function()
 	if notifications:Get() then
-		window:Notify({Title="Prism Blue",Type="Success",Icon="Check",Message="This preview closes after four seconds.",Duration=4})
+		window:Notify({Title="Notifications enabled",Type="Success",Icon="Check",Message="Swipe to dismiss on mobile.",Duration=4})
 	end
 end})
 quick:CreateButton({Title="Search all controls",Tooltip="Ctrl + K",Callback=function() window:OpenSearch() end})
 quick:CreateButton({Title="Minimize to Gem",Callback=function() window:Minimize() end})
-local about=overview:CreateSection({Title="Welcome",Icon="Info"})
-about:CreateParagraph({Title="Open the gear for themes, transparency, blur and Gem size. Try Interface → Appearance to mix an accent or save a preset."})
-about:CreateLabel({Title="Right Shift toggles the window by default. Try Interface → Playground for the new controls."})
+local about=overview:CreateSection({Title="Try the Gem",Icon="Info",Style="Flat"})
+about:CreateParagraph({Title="Minimize, then drag the Gem to an edge."})
+about:CreateLabel({Title="Tap the Gem to reopen the window. The default shortcut is Right Shift."})
 
 local event=window:CreatePage({Title="Event",Group="Game",Icon="Star"})
 local winter=event:CreateTab({Title="Winter"})
@@ -3145,12 +3523,12 @@ armor:CreateToggle({Title="Auto upgrade",Callback=log("Upgrade")})
 armor:CreateDropdown({Title="Armor name",Items={"Select armor","Frost Guard","Snowbound"},Callback=log("Armor")})
 armor:CreateToggle({Title="Keep equipped",Default=true,Callback=log("Equip")})
 armor:CreateLabel({Title="Choose the armor to upgrade during the event."})
-local gift=winter:CreateSection({Title="Gift Pulls",Icon="Gift"})
+local gift=winter:CreateSection({Title="Gift Pulls",Icon="Gift",Style="Subtle"})
 gift:CreateDropdown({Title="Pull amount",Items={"1 × 100 stars","5 × 100 stars"},Callback=log("Pull")})
 gift:CreateDropdown({Title="Stop on reward",Items={"Any rare","Legendary","Never"},Callback=log("Stop")})
 gift:CreateToggle({Title="Auto pull",Callback=log("Auto pull")})
 gift:CreateSlider({Title="Save stars",Min=0,Max=100,Default=35,Suffix="%",Callback=log("Save")})
-local items=winter:CreateSection({Title="Christmas Shop",Icon="Bag"})
+local items=winter:CreateSection({Title="Christmas Shop",Icon="Bag",Style="Subtle"})
 items:CreateDropdown({Title="Shop item",Items={"Snowflake","Gift box","Winter key"},Callback=log("Item")})
 items:CreateDropdown({Title="Quantity",Items={"1 item","5 items","10 items"},Callback=log("Quantity")})
 items:CreateToggle({Title="Auto purchase",Callback=log("Purchase")})
@@ -3204,7 +3582,7 @@ local names=VeltaraUI.GetIcons()
 local mid=math.ceil(#names/2)
 for col=1,2 do
 	local first,last=(col-1)*mid+1,math.min(col*mid,#names)
-	local gallery=icons:CreateSection({Title=names[first].." – "..names[last],Icon="Layers",Column=col})
+	local gallery=icons:CreateSection({Title=names[first].." – "..names[last],Icon="Layers",Column=col,Style="Flat"})
 	for i=first,last do
 		gallery:CreateLabel({Title=names[i],Icon=names[i]})
 	end
@@ -3213,15 +3591,15 @@ local theme=style:CreateSection({Title="Theme"})
 theme:CreateColorPicker({Title="Accent",Tooltip="Drag to preview a color or paste a HEX value. Press Apply to confirm.",
 	Callback=function(color) window:SetAccent(color) end})
 theme:CreateDropdown({Title="Gem size",Items={"Small","Medium","Large"},Callback=function(size) window:SetGemSize(size) end})
-local presets=style:CreateSection({Title="Presets",Icon="Layers",Column=2})
-presets:CreateParagraph({Title="Check storage in Configs. Save a profile, select it for autoload, or restore a backup."})
+local presets=style:CreateSection({Title="Presets",Icon="Layers",Column=2,Style="Subtle"})
+presets:CreateParagraph({Title="Choose a startup profile or restore a backup."})
 presets:CreateButton({Title="Manage presets",Callback=function() window:OpenConfigs() end})
 local info=style:CreateSection({Title="Component API"})
 local note=info:CreateParagraph({Title="Controls can be updated with Set, read with Get, or hidden with SetVisible."})
 info:CreateToggle({Title="Show hint",Default=true,Callback=function(v) note:SetVisible(v) end})
 local playground=interface:CreateTab({Title="Playground"})
 local editor=playground:CreateSection({Title="Preview settings",Icon="Controls"})
-local result=playground:CreateSection({Title="Live preview",Icon="Display"})
+local result=playground:CreateSection({Title="Live preview",Icon="Display",Style="Subtle"})
 local meter=result:CreateProgressBar({Title="Intensity",Default=65})
 local readout=result:CreateStatusBadge({Title="Selection",Text="None"})
 local colorNote=result:CreateLabel({Title="Opacity  ·  80%"})
@@ -3253,7 +3631,7 @@ scene:OnChanged(function(name)
 	apply:SetLocked(name==nil,"Choose a scene first.")
 	apply:SetTitle(if name then "Apply "..name else "Apply preview")
 end)
-local messages=playground:CreateSection({Title="Notification styles",FullWidth=true})
+local messages=playground:CreateSection({Title="Notification styles",FullWidth=true,Style="Flat"})
 local kind=messages:CreateSegmented({Title="Type",Items={"Info","Success","Warning","Error"},Save=false})
 messages:CreateButton({Title="Preview toast",Callback=function()
 	if notifications:Get() then

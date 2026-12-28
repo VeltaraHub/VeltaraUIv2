@@ -16,7 +16,8 @@ for _, t in {Window, Page, Tab, Section, Control} do t.__index = t end
 
 local rgb, px = Color3.fromRGB, UDim2.fromOffset
 local blue = rgb(96,180,255)
-local ink, dim, bg, panel, line = rgb(244,246,252), rgb(182,188,209), rgb(17,17,24), rgb(29,30,42), rgb(49,51,68)
+local ink, dim, bg, panel, line = rgb(241,244,250), rgb(161,169,184), rgb(16,17,22), rgb(25,28,36), rgb(43,48,59)
+local surface,sidebar=rgb(32,36,46),rgb(19,21,27)
 local sizes = {Small=56, Medium=68, Large=80}
 local palette = {blue,rgb(110,225,185),rgb(255,186,115),rgb(193,160,255),rgb(255,140,172)}
 -- One animation per target. Reversals start at the current value.
@@ -46,10 +47,24 @@ local function move(win,obj,seconds,goal,delay,done)
 end
 local function feedback(win,b,accent)
 	local marks=nil
+	local press
+	local function compress(held)
+		if win.ReduceMotion then return end
+		if not press then
+			if not held or b.AnchorPoint~=Vector2.zero then return end
+			b.AnchorPoint=Vector2.new(.5,.5)
+			local sz=b.Size
+			b.Position+=UDim2.new(sz.X.Scale*.5,sz.X.Offset*.5,sz.Y.Scale*.5,sz.Y.Offset*.5)
+			press=Instance.new("UIScale")
+			press.Parent=b
+		end
+		move(win,press,if held then .08 else .16,{Scale=if held then .97 else 1})
+	end
 	local base,opacity=b.BackgroundColor3,b.BackgroundTransparency
 	local inside,down=false,false
 	local function update()
-		local t=if down then .25 elseif inside then .13 else 0
+		compress(down)
+		local t=if down then .19 elseif inside then .09 else 0
 		if not marks then
 			marks={}
 			for _,child in b:GetChildren() do
@@ -64,19 +79,19 @@ local function feedback(win,b,accent)
 		end
 		for _,mark in marks do
 			local tint=if down then ink elseif inside then accent or win.Accent else mark.Base
-			move(win,mark.Path,if down then .08 else .17,{
-				Color3=tint,Thickness=mark.Weight+(if down then .45 elseif inside then .22 else 0),
+			move(win,mark.Path,if down then .08 else .13,{
+				Color3=tint,Thickness=mark.Weight+(if down then .25 elseif inside then .12 else 0),
 			})
 		end
 		if b.Name=="Settings" and b:FindFirstChild("Icon") then
 			move(win,b.Icon,.23,{Rotation=if down then 38 elseif inside then 22.5 else 0})
 		end
-		move(win,b,if down then .07 else .16,{
+		move(win,b,if down then .08 else .13,{
 			BackgroundColor3=base:Lerp(accent or win.Accent,t),
 			BackgroundTransparency=if t>0 then math.min(opacity,.6) else opacity,
 		})
 	end
-	b.MouseEnter:Connect(function() inside=true update() end)
+	b.MouseEnter:Connect(function() if Input.MouseEnabled then inside=true update() end end)
 	b.MouseLeave:Connect(function() inside=false down=false update() end)
 	b.InputBegan:Connect(function(i)
 		if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
@@ -96,9 +111,10 @@ local function finish(win)
 	win.Intro=nil
 	win.Flying=nil
 	move(win,win.Scale,0,{Scale=win.AppliedScale or 1})
-	move(win,win.Main,0,{Position=win.Rest})
+	move(win,win.Main,0,{Position=win.Rest,GroupTransparency=0})
 	win.Main.Visible=not win.Minimized
 	win.Gem.Visible=win.Minimized==true
+	if win._finishGem then win:_finishGem() end
 	win.Main.Interactable=true
 end
 local function make(class,parent,props)
@@ -128,6 +144,17 @@ local function box(p,x,y,w,h,c,r,click)
 end
 local function outline(o,c)
 	return make("UIStroke",o,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=c or line,Thickness=1})
+end
+local themeWindow,themeAccent
+local function ringFor(field,target)
+	local stroke=outline(target or field,themeAccent or blue)
+	stroke.Transparency=1
+	local function paint(focus)
+		stroke.Color=themeAccent or blue
+		if themeWindow then move(themeWindow,stroke,.13,{Transparency=if focus then .15 else 1}) end
+	end
+	field.Focused:Connect(function() paint(true) end)
+	field.FocusLost:Connect(function() if field.Parent then paint(false) end end)
 end
 local function label(p,s,x,y,w,h,c,size,bold,center,wrap)
 	local o=make("TextLabel",p,{BackgroundTransparency=1,Text=s,TextColor3=c or ink,

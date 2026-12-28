@@ -55,6 +55,11 @@ function Window:SetTransparency(value)
 	self.Transparency=math.clamp(value,0,.45)
 	self:_changed()
 	self.Main.BackgroundTransparency=self.Transparency
+	self.Side.BackgroundTransparency=self.Transparency
+	if self.SideTop and self.SideTop.Parent then
+		self.SideTop.BackgroundTransparency=self.Transparency
+		self.SideBottom.BackgroundTransparency=self.Transparency
+	end
 end
 local themes=themeRegistry
 if not themes.Prism then
@@ -86,6 +91,9 @@ local fonts={Gotham={Enum.Font.GothamMedium,Enum.Font.GothamBold},SourceSans={En
 local function paletteFor(win)
 	local t=themes[win.Theme]
 	bg,panel=t[2],t[3]
+	themeWindow,themeAccent=win,win.Accent
+	surface=if win.Theme=='Prism' then rgb(32,36,46) else panel:Lerp(bg,.35)
+	sidebar=if win.Theme=='Prism' then rgb(19,21,27) else bg:Lerp(panel,.25)
 	if not t[4] and bg.R*.3+bg.G*.59+bg.B*.11>.6 then t={t[1],bg,panel,themes.Arctic[4],themes.Arctic[5],themes.Arctic[6]} end
 	ink,dim,line=t[4] or defaults[1],t[5] or defaults[2],t[6] or defaults[3]
 	regular,boldFace=table.unpack(fonts[win.Font])

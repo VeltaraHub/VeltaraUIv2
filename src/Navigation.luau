@@ -31,6 +31,7 @@ end
 local function add(owner,list,proto,opt)
 	local t=setmetatable({Options=opt,Window=owner.Window,Children={},Parent=owner},proto)
 	table.insert(list,t)
+	owner.Window.Revision=(owner.Window.Revision or 0)+1
 	owner.Window:_queue()
 	return t
 end

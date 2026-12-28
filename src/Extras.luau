@@ -26,16 +26,15 @@ local function extraRow(win,p,c,y,w)
 			top=(height-h)/2
 			if title~="" then label(p,title,x,y,w-width-10,height,ink,13,false,false,true) end
 		end
-		local pill=box(p,left,y+top,width,h,panel:Lerp(accent,.13),10)
+		local pill=box(p,left,y+top,width,h,nil)
 		pill.Name="StatusBadge"
-		outline(pill,panel:Lerp(accent,.34))
 		box(pill,9,(h-6)/2,6,6,accent,3)
-		label(pill,text,20,0,width-27,h,accent,12,true,false,true)
+		label(pill,text,20,0,width-20,h,ink,12,false,false,true)
 	elseif c.Kind=="Progress" then
 		local width=math.min(86,math.floor(w*.43))
 		local h=math.max(33,measure(title,w-width-8)+9)
 		label(p,title,x,y,w-width-8,h,ink,13,false,false,true)
-		local out=label(p,"",x+w-width,y,width,h,accent,12,true)
+		local out=label(p,"",x+w-width,y,width,h,ink,12,false)
 		out.TextXAlignment=Enum.TextXAlignment.Right
 		local track=box(p,x,y+h,w,6,line,3)
 		local fill=box(track,0,0,0,6,accent,3)
@@ -62,6 +61,7 @@ local function extraRow(win,p,c,y,w)
 			local cell=math.max(1,math.floor((w-2)/cols)-4)
 			local h=if Input.TouchEnabled then 40 else 31
 			for _,item in o.Items do h=math.max(h,measure(tostring(item),cell-12,12)+10) end
+			local options={}
 			local tray=box(p,x,y+height,w,rows*(h+4)+2,bg,9)
 			tray.Name="Segmented"
 			for i,item in o.Items do
@@ -69,16 +69,24 @@ local function extraRow(win,p,c,y,w)
 				local n=math.min(cols,count-r*cols)
 				local step=(w-2)/n
 				local width=math.floor(step)-4
-				local selected=c.Value==item
-				local b=box(tray,3+((i-1)%cols)*step,3+r*(h+4),width,h,
-					if selected then panel:Lerp(accent,.2) else bg,7,function()
-						if not c.Locked then c:Set(item) end
-					end)
+				local b=box(tray,3+((i-1)%cols)*step,3+r*(h+4),width,h,nil,6,function()
+					if not c.Locked then c:Set(item) end
+				end)
 				b.Name=tostring(item)
-				if selected then outline(b,panel:Lerp(accent,.37)) end
+				local mark=box(b,0,0,width,h,panel:Lerp(line,.3),6)
+				local text=label(b,tostring(item),5,0,width-10,h,dim,12,false,true,true)
+				options[i]={Mark=mark,Text=text,Value=item}
 				if not c.Locked then feedback(win,b,accent) end
-				label(b,tostring(item),5,0,width-10,h,if selected then accent else dim,12,selected,true,true)
 			end
+			local function paint(duration)
+				for _,choice in options do
+					local selected=c.Value==choice.Value
+					move(win,choice.Mark,duration,{BackgroundTransparency=if selected then 0 else 1})
+					move(win,choice.Text,duration,{TextColor3=if selected then ink else dim})
+				end
+			end
+			paint(0)
+			c.Paint=function() paint(.14) end
 			height+=rows*(h+4)+10
 		end
 	end

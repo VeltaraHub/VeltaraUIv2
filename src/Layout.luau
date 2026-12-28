@@ -9,41 +9,44 @@ local function slideIn(win,pane,cover)
 end
 local function drawSection(win,parent,section,x,w,col)
 	local o=section.Options
-	local card=box(parent,x,0,w,1,themes[win.Theme][3],12)
+	local style=o.Style or win.Options.SectionStyle or "Default"
+	local flat=style=="Flat"
+	local card=box(parent,x,0,w,1,if flat then nil elseif style=="Subtle" then bg:Lerp(panel,.55) else panel,10)
 	card.Name=o.Title
 	section.Card=card
 	card.ClipsDescendants=true
-	outline(card)
-	make("UIGradient",card,{Color=ColorSequence.new(rgb(244,246,252),rgb(214,220,238)),Rotation=75})
+	if style=="Default" then outline(card,line).Transparency=.28 end
 	local h=math.max(44,measure(o.Title,w-65,15)+14)
 	local head=box(card,0,0,w,h,nil,8,function() section:SetCollapsed(not section.Collapsed) end)
 	feedback(win,head)
-	local badge=box(head,11,(h-24)/2,24,24,panel:Lerp(win.Accent,.15),7)
-	icon(badge,o.Icon or "Star",0,0,24,24,win.Accent)
-	label(head,o.Title,43,0,w-70,h,ink,14,true,false,true)
+	icon(head,o.Icon or "Star",10,(h-22)/2,22,22,dim)
+	label(head,o.Title,39,0,w-66,h,ink,14,true,false,true)
+	if not flat then box(card,12,h-1,w-24,1,line).BackgroundTransparency=.32 end
 	local arrow=box(head,w-21,h/2,18,18,nil)
 	arrow.AnchorPoint=Vector2.new(.5,.5)
 	icon(arrow,"Down",0,0,18,18,dim)
 	local rows={}
 	for _,c in section.Children do
-		if c.Hidden then continue end
 		local slot=box(card,0,h,w,0,nil)
 		slot.ClipsDescendants=true
 		c.Slot=slot
 		if c.Options.Tooltip then tooltip(win,slot,c.Options.Tooltip) end
 		local item={Slot=slot}
 		local function render()
+			c.UpdateTitle=nil c.Paint=nil
+			c.Anchor=nil
+			c.Chevron=nil
 			slot:ClearAllChildren()
-			if c.Kind~="Divider" then box(slot,12,0,w-24,1,line).BackgroundTransparency=.35 end
+			slot.Visible=not c.Hidden
 			item.Height=row(win,slot,c,0,w-24)
+			if not c.Paint then c.Paint=c.RefreshRow end
+		end
+		c.RefreshRow=function()
+			if not slot.Parent then return end
+			render()
+			if win.Reflow then win.Reflow() end
 		end
 		render()
-		if c.Kind=="Badge" or c.Kind=="Segmented" or c.Kind=="Dropdown" or c.Kind=="MultiDropdown" or c.Kind=="ColorPicker" then
-			c.Paint=function()
-				render()
-				if win.Reflow then win.Reflow() end
-			end
-		end
 		table.insert(rows,item)
 	end
 	local function layout(y,duration)
@@ -98,8 +101,7 @@ end
 local function strip(parent,items,current,x,y,w,h,accent)
 	local widths,total={},0
 	for i,t in items do
-		local text=t.Options.Title
-		widths[i]=math.max(68,Text:GetTextSize(text,13,boldFace,Vector2.new(2000,40)).X+22)
+		widths[i]=math.max(64,Text:GetTextSize(t.Options.Title,13,boldFace,Vector2.new(2000,40)).X+22)
 		total+=widths[i]+4
 	end
 	local actual=math.min(total+4,w)
@@ -110,28 +112,28 @@ local function strip(parent,items,current,x,y,w,h,accent)
 	place(s,x+(w-actual)/2,y,actual,h)
 	s.CanvasSize=px(total+4,0)
 	local win=current and current.Window
-	local group=current and current.Parent
 	local offset=4
+	local marker=box(s,offset,h-6,1,2,accent,1)
+	marker.Name="Indicator"
+	local entries={}
 	for i,t in items do
-		local selected=current==t
-		if selected then
-			local dest=px(offset,2)
-			local size=px(widths[i],h-5)
-			local marker=box(s,offset,2,widths[i],h-5,panel:Lerp(accent,.20),8)
-			marker.Name="Indicator"
-			outline(marker,panel:Lerp(accent,.37))
-			local prev=group.Marker
-			if prev and prev.Width==actual and win.Enter then
-				marker.Position=prev.Pos
-				marker.Size=prev.Size
-				move(win,marker,.22,{Position=dest,Size=size})
-			end
-			group.Marker={Pos=dest,Size=size,Width=actual}
-			s.CanvasPosition=Vector2.new(math.clamp(offset-(actual-widths[i])/2,0,math.max(0,total+4-actual)),0)
-		end
-		local button=box(s,offset,2,widths[i],h-5,nil,8,function() t:Select() end)
-		label(button,t.Options.Title,2,0,widths[i]-4,h-5,if selected then accent else dim,13,true,true)
+		local button=box(s,offset,1,widths[i],h-6,nil,6,function() t:Select() end)
+		local caption=label(button,t.Options.Title,2,0,widths[i]-4,h-6,dim,13,true,true)
+		entries[t]={Caption=caption,Offset=offset,Width=widths[i]}
 		if win then feedback(win,button) end
 		offset+=widths[i]+4
 	end
+	local prior
+	local function sync(nextTab)
+		local info=entries[nextTab]
+		if not info or prior==info then return end
+		if prior then move(win,prior.Caption,.12,{TextColor3=dim}) end
+		local duration=if prior then .19 else 0
+		move(win,info.Caption,duration,{TextColor3=accent})
+		move(win,marker,duration,{Position=px(info.Offset+10,h-6),Size=px(info.Width-20,2)})
+		move(win,s,duration,{CanvasPosition=Vector2.new(math.clamp(info.Offset-(actual-info.Width)/2,0,math.max(0,total+4-actual)),0)})
+		prior=info
+	end
+	sync(current)
+	return sync
 end

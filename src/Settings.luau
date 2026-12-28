@@ -6,6 +6,7 @@ function Window:_settings(l)
 		self:_queue()
 	end
 	local cover=box(self.Chrome,0,0,l.W,l.H,bg,14,close)
+	self.Cover=cover
 	cover.BackgroundTransparency=.26
 	local w=math.min(l.W-12,308)
 	local h=math.min(l.H-12,490)

@@ -28,7 +28,8 @@ function Veltara:CreateWindow(options)
 		DisplayOrder=options.DisplayOrder or 10,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
 	self.Root=box(self.Gui,0,0,1,1)
 	self.Root.Size=UDim2.fromScale(1,1)
-	self.Main=box(self.Root,0,0,1,1,bg,14)
+	self.Main=make("CanvasGroup",self.Root,{Name="Window",Size=px(1,1),BackgroundColor3=bg,BorderSizePixel=0})
+	make("UICorner",self.Main,{CornerRadius=UDim.new(0,14)})
 	self.Scale=make("UIScale",self.Main,{Scale=1})
 	self.Main.BackgroundTransparency=self.Transparency
 	self:SetBlur(options.Blur)
@@ -54,8 +55,26 @@ function Veltara:CreateWindow(options)
 			self.GemPos=Vector2.new(math.clamp(gemStart.X+delta.X,0,math.max(0,limit.X)),math.clamp(gemStart.Y+delta.Y,0,math.max(0,limit.Y)))
 			self.Gem.Position=px(self.GemPos.X,self.GemPos.Y)
 		end
-	end,function() gemStart=nil end)
-	self.Gem.InputBegan:Connect(function(i) if pointer(i) then self.Moved=false end end)
+	end,function()
+		gemStart=nil
+		self:_pressGem(false)
+		if self.Moved then self:_saveGem() end
+	end)
+	self.Gem.InputBegan:Connect(function(i)
+		if pointer(i) and not self.Flying then
+			move(self,self.Gem,0,{Position=self.Gem.Position})
+			self.GemPos=self.Gem.AbsolutePosition-self.Root.AbsolutePosition
+			self.Moved=false
+			self:_pressGem(true)
+		end
+	end)
+	if Input.TouchEnabled then
+		connect(Input:GetPropertyChangedSignal("PreferredInput"),function()
+			for _,c in self.Shortcuts do
+				if c.Kind=="Toggle" then c:_refresh() end
+			end
+		end)
+	end
 	connect(Input.InputChanged,function(i)
 		local d=self.Drag
 		if d and (i==d.Input or (d.Input.UserInputType==Enum.UserInputType.MouseButton1 and i.UserInputType==Enum.UserInputType.MouseMovement)) then

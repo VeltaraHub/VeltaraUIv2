@@ -6,6 +6,7 @@ function Window:_dropdown(c,anchor)
 	local count=math.min(math.max(1,#o.Items),math.max(1,math.floor(tonumber(o.MaxVisible) or 7)))
 	local pane,w,h=self:_float(anchor,288,top+count*38+footer,o.Title or "Select")
 	self.Open=c
+	if c.Chevron then move(self,c.Chevron,.18,{Rotation=180}) end
 	local search=if o.Searchable~=false then inputBox(pane,"Filter","Search options…",12,40,w-24,32) else nil
 	local list=scroll(pane)
 	list.Name="Options"

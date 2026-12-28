@@ -1,4 +1,7 @@
 -- Luau | Controls.luau | Roblox client | Control state and API adapters
+function Control:_refresh()
+	if self.RefreshRow then self.RefreshRow() end
+end
 function Control:Get()
 	return if type(self.Value)=="table" and self.Kind=="MultiDropdown" then table.clone(self.Value) else self.Value
 end
@@ -55,7 +58,7 @@ function Control:Set(v,silent,alpha)
 	if k=="Keybind" and o.Mode=="Hold" and self.Active then self:_press(false) end
 	self.Value=v
 	if o.Save~=false and (k~="Textbox" or o.Save==true) then self.Window:_changed() end
-	if self.Paint then self.Paint() elseif self.Window.Displayed==self.Parent.Parent then self.Window:_queue() end
+	if self.Paint then self.Paint() elseif self.Window.Displayed==self.Parent.Parent then self:_refresh() end
 	if not silent then
 		local function notify(...)
 			if o.Callback and not (k=="Keybind" and o.Mode) then task.spawn(safeCall,o.Callback,...) end
@@ -75,7 +78,7 @@ function Control:SetKeybind(key)
 	if key and (key==self.Window.Options.ToggleKey or self.Options.Keybind==false) then return false end
 	self.Key=key
 	if self.Options.Save~=false then self.Window:_changed() end
-	self.Window:_queue()
+	self:_refresh()
 	return true
 end
 function Control:GetKeybind() return self.Key end
@@ -103,19 +106,25 @@ function Control:Fire(...)
 	return true
 end
 function Control:SetVisible(v)
+	if not v then
+		if self.Window.Open==self then self.Window:_dismiss() end
+		if self.Window.Binding==self then self.Window.Binding=nil end
+	end
 	self.Hidden=not v
-	self.Window:_queue()
+	self:_refresh()
 end
 function Control:SetLocked(v,reason)
 	if v and self.Kind=="Keybind" and self.Options.Mode=="Hold" and self.Active then self:_press(false) end
+	if v and self.Window.Open==self then self.Window:_dismiss() end
 	self.Locked=v==true
 	self.Options.LockReason=reason
 	if v and self.Window.Binding==self then self.Window.Binding=nil end
-	self.Window:_queue()
+	self:_refresh()
 end
 function Control:SetTitle(text)
 	self.Options.Title=tostring(text or "")
-	self.Window:_queue()
+	if self.UpdateTitle and self.UpdateTitle(self.Options.Title) then return end
+	self:_refresh()
 end
 function Control:SetText(text)
 	if self.Kind=="Badge" then return self:Set(text) end
@@ -123,15 +132,15 @@ function Control:SetText(text)
 end
 function Control:SetDescription(text)
 	self.Options.Description=text
-	self.Window:_queue()
+	self:_refresh()
 end
 function Control:SetContent(text)
 	self.Options.Content=tostring(text or "")
-	self.Window:_queue()
+	self:_refresh()
 end
 function Control:SetColor(color)
 	self.Options.Color=color
-	self.Window:_queue()
+	self:_refresh()
 end
 function Control:Refresh(items,clear)
 	assert(type(items)=="table","Expected a list")
@@ -151,6 +160,7 @@ function Control:Refresh(items,clear)
 	self.Initial=filter(self.Initial)
 	local win=self.Window
 	local open=win.Open==self
+	if self.Kind=="Segmented" then self:_refresh() end
 	if open then win:_dismiss() end
 	if not self:Set(filter(self.Value)) then
 		if self.Paint then self.Paint() else win:_queue() end

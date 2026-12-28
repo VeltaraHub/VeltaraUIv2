@@ -21,6 +21,9 @@ function Window:ExportConfig()
 		Blur=self.Blur,Transparency=self.Transparency,Values={},Keys={},Alpha={},Empty={},Scale=self.UIScale,
 		Speed=self.AnimationSpeed,Font=self.Font,Sidebar=self.SidebarWidth or 0,
 		Shortcut=if self.Options.ToggleKey then self.Options.ToggleKey.Name else ""}
+	if self.Options.RememberGemPosition~=false and self.GemFraction then
+		data.GemPosition={self.GemFraction.X,self.GemFraction.Y}
+	end
 	configEntries(self,function(c,k)
 		local v=c:Get()
 		if c.Kind=="ColorPicker" then v=v:ToHex() elseif c.Kind=="Keybind" then v=v.Name end
@@ -62,6 +65,13 @@ function Window:ImportConfig(json,silent)
 			and parseHex(d.Accent) and sizes[d.Gem] and type(d.Motion)=="boolean" and type(d.Blur)=="boolean"
 			and type(d.Transparency)=="number" and d.Transparency>=0 and d.Transparency<=.45,"Invalid preset")
 		if d.Font then assert(fonts[d.Font]) end
+		if d.GemPosition~=nil then
+			assert(type(d.GemPosition)=="table")
+			for i=1,2 do
+				local value=d.GemPosition[i]
+				assert(type(value)=="number" and value>=0 and value<=1,"Invalid Gem position")
+			end
+		end
 		for _,field in {"Scale","Speed","Sidebar"} do
 			local v=d[field]
 			assert(v==nil or (type(v)=="number" and math.abs(v)<math.huge))
@@ -100,12 +110,17 @@ function Window:ImportConfig(json,silent)
 	self:SetTransparency(data.Transparency)
 	for _,entry in pending do
 		local c=entry.Control
+		local rebound=c.Key~=entry.Key
 		c.Key=entry.Key
 		c:Set(entry.Value,silent,entry.Alpha)
+		if rebound then c:_refresh() end
 	end
 	self.Theme=data.Theme
 	self.Accent=parseHex(data.Accent)
 	self.GemSize=data.Gem
+	if self.Options.RememberGemPosition~=false and data.GemPosition then
+		self.GemFraction=Vector2.new(data.GemPosition[1],data.GemPosition[2])
+	end
 	self:_changed()
 	self:_queue()
 	return true

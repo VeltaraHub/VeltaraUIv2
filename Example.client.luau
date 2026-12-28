@@ -2,7 +2,9 @@
 local VeltaraUI = require(game:GetService("ReplicatedStorage"):WaitForChild("VeltaraUI"))
 local window = VeltaraUI:CreateWindow({
 	Title = "VeltaraHub",
-	Subtitle = "Prism Blue  ·  v2.7",
+	Subtitle = "Prism Blue  ·  v2.8",
+	GemSnap = true,
+	RememberGemPosition = true,
 	ConfigId = "PrismGallery",
 	AutoSave = true,
 	Loading = true,
@@ -23,8 +25,8 @@ end
 
 local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Dashboard",
 	Banner={Title="Welcome back, "..game:GetService("Players").LocalPlayer.DisplayName,
-		Subtitle="Prism Blue  ·  Component gallery",Badge="VELTARA HUB",LiveStats=true,
-		Changelog={"2.7  ·  Live dashboard and interactive demos","2.6  ·  Personalization and profile management","2.5  ·  Dynamic controls and dialogs"},
+		Subtitle="Component gallery",LiveStats=true,
+		Changelog={"2.8  ·  Gem snapping and new section styles","2.7  ·  Live dashboard and Playground","2.6  ·  Saved profiles"},
 		Credits={"VeltaraHub  ·  Prism Blue"},
 		-- DiscordInvite = "YOUR_INVITE_CODE",
 	}})
@@ -34,14 +36,14 @@ local notifications=quick:CreateToggle({Title="Notifications",Default=true,Flag=
 	Keybind=Enum.KeyCode.G,Tooltip="Press G to toggle demo notifications. Click the key to rebind.",Callback=log("Notifications")})
 quick:CreateButton({Title="Test notification",Callback=function()
 	if notifications:Get() then
-		window:Notify({Title="Prism Blue",Type="Success",Icon="Check",Message="This preview closes after four seconds.",Duration=4})
+		window:Notify({Title="Notifications enabled",Type="Success",Icon="Check",Message="Swipe to dismiss on mobile.",Duration=4})
 	end
 end})
 quick:CreateButton({Title="Search all controls",Tooltip="Ctrl + K",Callback=function() window:OpenSearch() end})
 quick:CreateButton({Title="Minimize to Gem",Callback=function() window:Minimize() end})
-local about=overview:CreateSection({Title="Welcome",Icon="Info"})
-about:CreateParagraph({Title="Open the gear for themes, transparency, blur and Gem size. Try Interface → Appearance to mix an accent or save a preset."})
-about:CreateLabel({Title="Right Shift toggles the window by default. Try Interface → Playground for the new controls."})
+local about=overview:CreateSection({Title="Try the Gem",Icon="Info",Style="Flat"})
+about:CreateParagraph({Title="Minimize, then drag the Gem to an edge."})
+about:CreateLabel({Title="Tap the Gem to reopen the window. The default shortcut is Right Shift."})
 
 local event=window:CreatePage({Title="Event",Group="Game",Icon="Star"})
 local winter=event:CreateTab({Title="Winter"})
@@ -57,12 +59,12 @@ armor:CreateToggle({Title="Auto upgrade",Callback=log("Upgrade")})
 armor:CreateDropdown({Title="Armor name",Items={"Select armor","Frost Guard","Snowbound"},Callback=log("Armor")})
 armor:CreateToggle({Title="Keep equipped",Default=true,Callback=log("Equip")})
 armor:CreateLabel({Title="Choose the armor to upgrade during the event."})
-local gift=winter:CreateSection({Title="Gift Pulls",Icon="Gift"})
+local gift=winter:CreateSection({Title="Gift Pulls",Icon="Gift",Style="Subtle"})
 gift:CreateDropdown({Title="Pull amount",Items={"1 × 100 stars","5 × 100 stars"},Callback=log("Pull")})
 gift:CreateDropdown({Title="Stop on reward",Items={"Any rare","Legendary","Never"},Callback=log("Stop")})
 gift:CreateToggle({Title="Auto pull",Callback=log("Auto pull")})
 gift:CreateSlider({Title="Save stars",Min=0,Max=100,Default=35,Suffix="%",Callback=log("Save")})
-local items=winter:CreateSection({Title="Christmas Shop",Icon="Bag"})
+local items=winter:CreateSection({Title="Christmas Shop",Icon="Bag",Style="Subtle"})
 items:CreateDropdown({Title="Shop item",Items={"Snowflake","Gift box","Winter key"},Callback=log("Item")})
 items:CreateDropdown({Title="Quantity",Items={"1 item","5 items","10 items"},Callback=log("Quantity")})
 items:CreateToggle({Title="Auto purchase",Callback=log("Purchase")})
@@ -116,7 +118,7 @@ local names=VeltaraUI.GetIcons()
 local mid=math.ceil(#names/2)
 for col=1,2 do
 	local first,last=(col-1)*mid+1,math.min(col*mid,#names)
-	local gallery=icons:CreateSection({Title=names[first].." – "..names[last],Icon="Layers",Column=col})
+	local gallery=icons:CreateSection({Title=names[first].." – "..names[last],Icon="Layers",Column=col,Style="Flat"})
 	for i=first,last do
 		gallery:CreateLabel({Title=names[i],Icon=names[i]})
 	end
@@ -125,15 +127,15 @@ local theme=style:CreateSection({Title="Theme"})
 theme:CreateColorPicker({Title="Accent",Tooltip="Drag to preview a color or paste a HEX value. Press Apply to confirm.",
 	Callback=function(color) window:SetAccent(color) end})
 theme:CreateDropdown({Title="Gem size",Items={"Small","Medium","Large"},Callback=function(size) window:SetGemSize(size) end})
-local presets=style:CreateSection({Title="Presets",Icon="Layers",Column=2})
-presets:CreateParagraph({Title="Check storage in Configs. Save a profile, select it for autoload, or restore a backup."})
+local presets=style:CreateSection({Title="Presets",Icon="Layers",Column=2,Style="Subtle"})
+presets:CreateParagraph({Title="Choose a startup profile or restore a backup."})
 presets:CreateButton({Title="Manage presets",Callback=function() window:OpenConfigs() end})
 local info=style:CreateSection({Title="Component API"})
 local note=info:CreateParagraph({Title="Controls can be updated with Set, read with Get, or hidden with SetVisible."})
 info:CreateToggle({Title="Show hint",Default=true,Callback=function(v) note:SetVisible(v) end})
 local playground=interface:CreateTab({Title="Playground"})
 local editor=playground:CreateSection({Title="Preview settings",Icon="Controls"})
-local result=playground:CreateSection({Title="Live preview",Icon="Display"})
+local result=playground:CreateSection({Title="Live preview",Icon="Display",Style="Subtle"})
 local meter=result:CreateProgressBar({Title="Intensity",Default=65})
 local readout=result:CreateStatusBadge({Title="Selection",Text="None"})
 local colorNote=result:CreateLabel({Title="Opacity  ·  80%"})
@@ -165,7 +167,7 @@ scene:OnChanged(function(name)
 	apply:SetLocked(name==nil,"Choose a scene first.")
 	apply:SetTitle(if name then "Apply "..name else "Apply preview")
 end)
-local messages=playground:CreateSection({Title="Notification styles",FullWidth=true})
+local messages=playground:CreateSection({Title="Notification styles",FullWidth=true,Style="Flat"})
 local kind=messages:CreateSegmented({Title="Type",Items={"Info","Success","Warning","Error"},Save=false})
 messages:CreateButton({Title="Preview toast",Callback=function()
 	if notifications:Get() then

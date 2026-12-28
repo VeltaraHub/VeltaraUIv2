@@ -24,51 +24,35 @@ local function dashboard(win,l,page)
 	local o=page.Options.Banner
 	local w,a=l.Body-8,win.Accent
 	local small=w<360
-	local tw=w-(if small then 90 else 142)
+	local d=if small then 34 else 48
+	local tw=w-d-(if small then 50 else 76)
 	local title=o.Title or page.Options.Title
 	local subtitle=o.Subtitle or ""
-	local th=math.max(30,measure(title,tw,22))
-	local sh=measure(subtitle,tw,13)
-	local h=math.max(130,th+sh+68)
-	local banner=box(win.Scroll,1,2,w,h,Color3.new(1,1,1),12)
+	local eyebrow=if o.Badge and o.Badge~="" then math.max(18,measure(o.Badge,tw,11)) else 0
+	local th=math.max(28,measure(title,tw,21))
+	local sh=if subtitle~="" then measure(subtitle,tw,13)+3 else 0
+	local h=math.max(84,eyebrow+th+sh+30)
+	local banner=box(win.Scroll,1,2,w,h,panel,10)
 	banner.Name="Banner"
-	outline(banner,line)
-	make("UIGradient",banner,{Color=ColorSequence.new({
-		ColorSequenceKeypoint.new(0,if bg.R>.5 then panel else rgb(14,24,45)),
-		ColorSequenceKeypoint.new(.6,bg:Lerp(a,.18)),
-		ColorSequenceKeypoint.new(1,bg:Lerp(a,.38)),
-	}),Rotation=16})
 	banner.ClipsDescendants=true
-	local d=if small then 46 else 64
-	local cx,cy=w-(if small then 40 else 78),math.floor(h/2)
-	for i=1,3 do
-		local r=d/2+i*18
-		local ring=box(banner,cx-r,cy-r,r*2,r*2,nil,r)
-		outline(ring,a).Transparency=.65+i*.08
+	local cx=w-(if small then 36 else 56)
+	-- Carry the diagonal of the V into the edge of the header.
+	for i=1,2 do
+		local facet=box(banner,cx-d*.8+(i-1)*d*.72,-h/2,d*.62,2*h,a)
+		facet.Rotation=27
+		facet.BackgroundTransparency=if i==1 then .95 else .88
 	end
-	for i=1,20 do
-		local n=if i%6==0 then 3 else 1
-		local star=box(banner,w-10-(i*47)%math.floor(w*.43),8+(i*71)%(h-16),n,n,ink,2)
-		star.BackgroundTransparency=.32+.11*(i%5)
-	end
-	local badge=box(banner,16,16,math.min(133,w-32),22,bg:Lerp(a,.14),11)
-	outline(badge,a).Transparency=.58
-	label(badge,o.Badge or "VELTARA  /  PRISM",4,0,math.min(125,w-40),22,a,11,true,true)
-	label(banner,title,16,45,tw,th,ink,20,true,false,true)
-	label(banner,subtitle,16,51+th,tw,sh,dim,13,false,false,true)
-	local tile=box(banner,cx-d/2,cy-d/2,d,d,if bg.R>.5 then bg else rgb(17,24,39),16)
-	outline(tile,panel:Lerp(a,.56))
-	if o.Image then picture(tile,o.Image,4,4,d-8,d-8) else logo(tile,win.Options.Logo,d*.19,d*.19,math.floor(d*.62)) end
-	if win.Enter and not win.ReduceMotion then
-		local dest=tile.Position
-		tile.Position=dest+px(10,0)
-		move(win,tile,.36,{Position=dest})
-	end
-	local y=h+14
+	local y=math.floor((h-eyebrow-th-sh)/2)
+	if eyebrow>0 then label(banner,o.Badge,16,y,tw,eyebrow,dim,11,true,false,true) end
+	label(banner,title,16,y+eyebrow,tw,th,ink,20,true,false,true)
+	if sh>0 then label(banner,subtitle,16,y+eyebrow+th+3,tw,sh-3,dim,13,false,false,true) end
+	local x,top=cx-d/2,math.floor((h-d)/2)
+	if o.Image then picture(banner,o.Image,x,top,d,d) else logo(banner,win.Options.Logo,x,top,d) end
+	y=h+8
 	local stats=o.Stats
 	if o.LiveStats then
 		stats={{Title="FPS",Value="—"},{Title="Ping",Value="—"},{Title="Session",Value="00:00:00"},
-			{Title="Version",Value=o.Version or win.Options.Version or Veltara.Version or "2.7.0"}}
+			{Title="Version",Value=o.Version or win.Options.Version or Veltara.Version or "2.8.0"}}
 	elseif stats==nil then
 		local count=0
 		for _,p in win.Children do count+=#p.Children end
@@ -76,43 +60,41 @@ local function dashboard(win,l,page)
 	end
 	if stats and #stats>0 then
 		local cols=math.min(if w<210 then 1 elseif w<465 then 2 else 4,#stats)
-		local n=math.ceil(#stats/cols)*62
-		local bar=box(win.Scroll,1,y,w,n,panel,10)
+		local n=math.ceil(#stats/cols)*54
+		local bar=box(win.Scroll,1,y,w,n,nil)
 		bar.Name="Stats"
-		outline(bar)
+		box(bar,0,n-1,w,1,line)
 		local labels={}
 		for i,v in stats do
 			local width=math.floor(w/cols)
-			local x,sy=(i-1)%cols*width,math.floor((i-1)/cols)*62
-			if x>0 then box(bar,x,sy+14,1,34,line) end
-			label(bar,string.upper(v.Title),x+12,sy+8,width-20,19,dim,11,true)
-			labels[i]=label(bar,tostring(v.Value),x+12,sy+27,width-20,24,v.Color or (if i%2==1 then a else ink),15,true)
+			local x,sy=(i-1)%cols*width,math.floor((i-1)/cols)*54
+			if x>0 then box(bar,x,sy+12,1,30,line) end
+			label(bar,v.Title,x+12,sy+5,width-20,19,dim,12)
+			labels[i]=label(bar,tostring(v.Value),x+12,sy+24,width-20,24,v.Color or ink,15,true)
 		end
 		if o.LiveStats then liveStats(win,labels) end
-		y+=n+12
+		y+=n+10
 	end
 	if o.QuickJump~=false and #win.Children>1 then
 		local jumps=box(win.Scroll,1,y,w,1,panel,10)
 		jumps.Name="QuickJump"
-		outline(jumps)
-		label(jumps,"Quick Jump",14,4,w-28,34,ink,15,true)
-		local cols=if w<344 then 1 else 2
+		label(jumps,"Quick Jump",14,4,w-28,34,ink,14,true)
+		local cols=if w<354 then 1 else 2
 		local width=math.floor((w-24-8*(cols-1))/cols)
-		local n,offset=0,40
-		local height=42
+		local n,offset=0,36
+		local height=if Input.TouchEnabled then 44 else 38
 		for _,p in win.Children do
 			if p==page then continue end
 			local x=12+(n%cols)*(width+8)
-			local b=box(jumps,x,offset,width,height,bg,7,function() p:Select() end)
-			outline(b)
+			local b=box(jumps,x,offset,width,height,nil,6,function() p:Select() end)
 			feedback(win,b)
-			icon(b,p.Options.Icon or "Star",8,0,22,height,a)
-			label(b,p.Options.Title,36,0,width-66,height,ink,13,true)
-			icon(b,"Right",width-27,0,18,height,dim)
+			icon(b,p.Options.Icon or "Star",4,0,22,height,dim)
+			label(b,p.Options.Title,32,0,width-58,height,ink,13)
+			icon(b,"Right",width-22,0,18,height,dim)
 			n+=1
-			if n%cols==0 then offset+=height+7 end
+			if n%cols==0 then offset+=height+1 end
 		end
-		if n%cols~=0 then offset+=height+7 end
+		if n%cols~=0 then offset+=height+1 end
 		jumps.Size=px(w,offset+6)
 		y+=offset+18
 	end
@@ -120,12 +102,11 @@ local function dashboard(win,l,page)
 		if type(content)=="table" then content=table.concat(content,"\n") end
 		if not content or content=="" then return end
 		local height=measure(content,w-28,13)
-		local card=box(win.Scroll,1,y,w,height+50,panel,10)
+		local card=box(win.Scroll,1,y,w,height+44,nil)
 		card.Name=name
-		outline(card)
 		label(card,name,14,4,w-28,32,ink,14,true)
 		label(card,content,14,36,w-28,height,dim,13,false,false,true)
-		y+=height+62
+		y+=height+50
 	end
 	detail("Changelog",o.Changelog)
 	detail("Credits",o.Credits)
@@ -134,7 +115,6 @@ local function dashboard(win,l,page)
 		if invite:match("^[%w_%-]+$") then invite="https://discord.gg/"..invite end
 		local card=box(win.Scroll,1,y,w,82,panel,10)
 		card.Name="Discord"
-		outline(card)
 		label(card,"Discord invite",14,4,w-28,28,ink,14,true)
 		local field=inputBox(card,"Invite","",12,35,w-24,35)
 		field.Text=invite
