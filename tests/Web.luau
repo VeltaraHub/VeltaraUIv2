@@ -12,9 +12,17 @@ local function instance()
         WaitForChild=function() return {} end,
     }, {__index=function() return signal end})
 end
-function mock:GetService()
+local serde=require("@lune/serde")
+mock.GameId=723
+function mock:GetService(name)
+    if name=="HttpService" then return {
+        JSONEncode=function(_,v) return serde.encode("json",v) end,
+        JSONDecode=function(_,v) return serde.decode("json",v) end,
+    } end
     local service = instance()
     service.LocalPlayer = instance()
+    service.FindFirstChild=function() return nil end
+    service.LocalPlayer.UserId=84
     service.LocalPlayer.DisplayName = "Guest"
     return service
 end
@@ -43,3 +51,24 @@ assert(demo.Page.Tab.Options.Title=="Overview" and #demo.Children==7)
 assert(demo.Children[2].Tab.Options.Title=="Winter")
 assert(#urls==2 and urls[1]:match("/VeltaraUI.lua$") and urls[2]:match("/VeltaraDemo.lua$"))
 print("PASS: local HTTP fixture, Luau loading, library API, starter and full gallery")
+
+-- Real file round trip using a unique filename, without executing the UI renderer.
+env.task.delay=function() end
+env.isfile,env.writefile,env.readfile=fs.isFile,fs.writeFile,fs.readFile
+local id="web-test-"..tostring(math.random(1,1000000000))
+local function join()
+    local ui=run("dist/VeltaraUI.lua")
+    local w=ui:CreateWindow({ConfigId=id})
+    local s=w:CreatePage({Title="D"}):CreateTab({Title="T"}):CreateSection({Title="S"})
+    local t=s:CreateToggle({Title="Test",Default=true})
+    w:_startConfig()
+    return w,t
+end
+local w,t=join()
+assert(w:GetConfigStatus()=="Local file" and not fs.isFile(w.StoreKey))
+t:Set(false)
+assert(w:FlushConfig())
+local restored,t2=join()
+assert(restored.StoreKey==w.StoreKey and not t2:Get())
+fs.removeFile(w.StoreKey)
+print("PASS: local file restored across library reloads")

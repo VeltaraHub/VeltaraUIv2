@@ -21,7 +21,9 @@ spawn.Anchored=true
 spawn.Size=r.Vector3.new(80,1,80)
 spawn.Parent=game:GetService("Workspace")
 if not fs.isDir("dist") then fs.writeDir("dist") end
-for name,item in {VeltaraUI=module,VeltaraDemo=demo} do
+-- Optional backend stays separate so opening the demo never writes to live data.
+local backend=scriptObject("Script","VeltaraPreferences","VeltaraPreferences.server.luau",nil)
+for name,item in {VeltaraUI=module,VeltaraDemo=demo,VeltaraPreferences=backend} do
 	local bytes=r.serializeModel({item})
 	assert(r.deserializeModel(bytes)[1].Source==item.Source)
 	fs.writeFile("dist/"..name..".rbxm",bytes)

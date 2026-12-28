@@ -1,4 +1,4 @@
-# VeltaraUI v2.4 · Prism Blue
+# VeltaraUI v2.4.1 · Prism Blue
 
 Library antarmuka Luau untuk Roblox, dijalankan di client. Warna awal `#60B4FF`. Gem **Small** memakai area sentuh 56 × 56 px, dengan bentuk berlian yang sudah memperhitungkan rotasi. Gear membuka pilihan warna, ukuran Gem dan pengurangan animasi.
 
@@ -31,9 +31,30 @@ section:CreateColorPicker({
 local toast = window:Notify({Title = "HUD", Message = "Radar ready", Duration = 3})
 ```
 
+### Autosave dan autoload saat rejoin (2.4.1)
+
+Otomatis aktif bila tersedia penyimpanan. Jalankan kembali script saat rejoin. Buat semua kontrol sebelum yield pertama supaya nilai dapat diterapkan setelah registrasi. Gunakan `ConfigId` yang stabil untuk setiap window. Jika kosong, identitas mengikuti judul. Callback dipanggil untuk nilai yang berubah saat pemulihan. Gunakan `SilentLoad = true` untuk memulihkan UI tanpa menjalankan callback.
+
+```luau
+local window = VeltaraUI:CreateWindow({
+    Title = "VeltaraHub",
+    ConfigId = "VeltaraHub",
+    AutoSave = true, -- false untuk menonaktifkan simpan dan muat otomatis
+})
+```
+
+Lihat status di **Gear → Configs** atau `window:GetConfigStatus()` setelah inisialisasi.
+
+- **Local file** tersedia di runtime dengan `isfile`, `readfile`, dan `writefile`. File JSON lokal terpisah per GameId, UserId, dan ConfigId. Gunakan perangkat serta folder penyimpanan yang sama. Jangan simpan rahasia.
+- **DataStore** untuk experience milikmu. Masukkan `dist/VeltaraPreferences.rbxm` ke **ServerScriptService** satu kali. Sesuaikan tabel `slots` di Script bila memakai ConfigId selain PrismGallery, VeltaraHub atau VeltaraUI. Backend ini diprioritaskan jika terpasang. Simpan preferensi UI saja. Server menerima data dari client, jadi jangan jadikan nilai preferensi sebagai sumber kebenaran untuk izin, uang, atau progres game. Cache ditulis setiap 15 detik jika berubah, saat keluar, dan ketika server ditutup. Ikuti [panduan DataStore Roblox](https://create.roblox.com/docs/cloud-services/data-stores) untuk uji pada experience terpisah.
+- **Session** berarti tidak ada backend permanen. LocalScript standar memerlukan script server tadi. Demo Studio tidak menyertakan server secara otomatis.
+- **Load failed / Load timeout** menghentikan autosave agar data lama tidak tertimpa. **Save failed** berarti penyimpanan gagal. Maksimal 100.000 byte per snapshot. `window:FlushConfig()` mengirim perubahan tertunda ke backend. Perubahan cepat digabungkan dalam interval 0,3 detik, sehingga putus koneksi mendadak dapat kehilangan perubahan terakhir.
+
+Yang dimuat otomatis adalah keadaan aktif terakhir. Daftar preset bernama tetap lokal selama sesi. Gunakan `Save = false` untuk mengecualikan kontrol, misalnya toggle yang tidak ingin aktif kembali.
+
 ### Preset dan JSON
 
-Buka **Gear → Configs** atau panggil `window:OpenConfigs()`. Preset bernama disimpan di folder lokal `VeltaraProfiles` di bawah induk ScreenGui selama sesi client. Pakai `ConfigId` unik di `CreateWindow` untuk memisahkan preset antarjendela. Jika tidak diisi, library memakai judul jendela. Simpan ulang dengan nama yang sama untuk menimpa preset. **Salin hasil Export JSON sebelum keluar dari game** dan tempel melalui **Import JSON** di sesi berikutnya. Tidak ada penyimpanan otomatis ke disk atau DataStore.
+Buka **Gear → Configs** atau panggil `window:OpenConfigs()`. Preset bernama disimpan di folder lokal `VeltaraProfiles` di bawah induk ScreenGui selama sesi client. Pakai `ConfigId` unik di `CreateWindow` untuk memisahkan preset antarjendela. Jika tidak diisi, library memakai judul jendela. Simpan ulang dengan nama yang sama untuk menimpa preset. Ekspor dan impor JSON tetap tersedia untuk cadangan manual.
 
 Preset mencakup nilai kontrol, pintasan toggle, tema, aksen, ukuran Gem, pengurangan animasi, blur dan transparansi. Beri setiap kontrol `Flag` unik yang stabil agar preset tetap cocok setelah judul berubah. Tanpa `Flag`, kunci dibuat dari jalur judul dan jenis kontrol. Gunakan `Save = false` untuk mengecualikan kontrol. Textbox hanya ikut jika diberi `Save = true`. Isi JSON dapat dibaca langsung, jadi hindari menyimpan data rahasia.
 

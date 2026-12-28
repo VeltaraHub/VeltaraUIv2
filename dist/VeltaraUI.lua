@@ -381,6 +381,7 @@ function Control:Set(v,silent)
 	end
 	if self.Value==v then return end
 	self.Value=v
+	if o.Save~=false and (self.Kind~="Textbox" or o.Save==true) then self.Window:_changed() end
 	if self.Paint then self.Paint() else self.Window:_queue() end
 	if o.Callback and not silent then task.spawn(o.Callback,self:Get()) end
 end
@@ -388,6 +389,7 @@ function Control:SetKeybind(key)
 	assert(self.Kind=="Toggle" and (key==nil or (typeof(key)=="EnumItem" and key.EnumType==Enum.KeyCode)),"Expected a toggle and a KeyCode")
 	if key and (key==self.Window.Options.ToggleKey or self.Options.Keybind==false) then return false end
 	self.Key=key
+	if self.Options.Save~=false then self.Window:_changed() end
 	self.Window:_queue()
 end
 function Control:GetKeybind() return self.Key end
@@ -409,11 +411,11 @@ for _,kind in {"Toggle","Slider","Dropdown","MultiDropdown","Textbox","Keybind",
 	Section["Create"..kind]=function(self,o) return create(self,kind,o or {}) end
 end
 function Window:_queue()
-	if self.Pending or self.Dead then return end
+	if self.Pending or self.Dead or self.Restoring then return end
 	self.Pending=true
 	task.defer(function()
 		self.Pending=false
-		if not self.Dead then self:_draw() end
+		if not self.Dead and not self.Restoring then self:_draw() end
 	end)
 end
 function Window:_navigate()
@@ -428,11 +430,13 @@ function Window:_navigate()
 end
 function Window:SetAccent(c)
 	self.Accent=c
+	self:_changed()
 	self:_queue()
 end
 function Window:SetGemSize(name)
 	assert(sizes[name],"Expected Small, Medium or Large")
 	self.GemSize=name
+	self:_changed()
 	self:_gem()
 end
 function Window:Minimize(value)
@@ -478,6 +482,7 @@ end
 function Window:Restore() self:Minimize(false) end
 function Window:Destroy()
 	if self.Dead then return end
+	if self.Dirty then self:FlushConfig() end
 	self.Dead=true
 	if self.Effect then self.Effect:Destroy() self.Effect=nil end
 	finish(self)
@@ -832,6 +837,7 @@ function Window:_splash()
 end
 
 function Window:SetBlur(enabled)
+	if self.Blur~=(enabled==true) then self:_changed() end
 	self.Blur=enabled==true
 	if self.Blur and not self.Effect then
 		self.Effect=make("BlurEffect",game:GetService("Lighting"),{Name="VeltaraBlur",Size=0})
@@ -842,6 +848,7 @@ function Window:SetBlur(enabled)
 end
 function Window:SetTransparency(value)
 	self.Transparency=math.clamp(value,0,.45)
+	self:_changed()
 	self.Main.BackgroundTransparency=self.Transparency
 end
 local themes={
@@ -942,8 +949,113 @@ function Window:ImportConfig(json,silent)
 	self.Theme=data.Theme
 	self.Accent=parseHex(data.Accent)
 	self.GemSize=data.Gem
+	self:_changed()
 	self:_queue()
 	return true
+end
+
+-- Persist only the active state. Never replace an unreadable snapshot with defaults.
+local function storage(win)
+	local opt=win.Options
+	local id=tostring(opt.ConfigId or opt.Title or "VeltaraUI")
+	if opt.ConfigStorage then return opt.ConfigStorage,id end
+	local remote=game:GetService("ReplicatedStorage"):FindFirstChild("VeltaraPreferences")
+	if remote and remote:IsA("RemoteFunction") then
+		return {
+			Name="DataStore",
+			Read=function(key)
+				local ok,value=remote:InvokeServer(key)
+				assert(ok,value or "Load failed")
+				return value
+			end,
+			Write=function(key,json)
+				local ok,msg=remote:InvokeServer(key,json)
+				assert(ok,msg or "Save failed")
+			end,
+		},id
+	end
+	if type(isfile)=="function" and type(readfile)=="function" and type(writefile)=="function" then
+		local slug=id:gsub("[^%w%-]",function(c) return string.format("_%02X",string.byte(c)) end)
+		local universe=if game.GameId~=0 then game.GameId else game.PlaceId
+		local path="Veltara_"..universe.."_"..Players.LocalPlayer.UserId.."_"..slug..".json"
+		return {
+			Name="Local file",
+			Read=function(key) if isfile(key) then return readfile(key) end end,
+			Write=function(key,json)
+				writefile(key,json)
+				assert(readfile(key)==json,"File verification failed")
+			end,
+		},path
+	end
+end
+
+function Window:GetConfigStatus()
+	return self.ConfigStatus or "Session",self.ConfigError
+end
+function Window:_status(state,reason)
+	self.ConfigStatus=state
+	self.ConfigError=reason
+	if self.StorageLabel and self.StorageLabel.Parent then self.StorageLabel.Text=state end
+	if reason then warn("[VeltaraUI] "..reason) end
+end
+function Window:FlushConfig()
+	if not self.Store or self.Restoring or self.Saving then return false end
+	if not self.Dirty then return true end
+	self.Saving=true
+	self.Dirty=false
+	local ok=pcall(function()
+		local json=self:ExportConfig()
+		assert(#json<=100000)
+		assert(self.Store.Write(self.StoreKey,json)~=false)
+	end)
+	self.Saving=false
+	if not ok then
+		self.Dirty=true
+		self:_status("Save failed","Could not save preferences")
+		return false
+	end
+	if self.Dirty and not self.SaveQueued then self:_changed() end
+	self:_status(self.Store.Name or "Saved")
+	return true
+end
+function Window:_changed()
+	if not self.Store or self.Restoring or self.Dead then return end
+	self.Dirty=true
+	if self.SaveQueued then return end
+	self.SaveQueued=true
+	local waitTime=math.max(0,(self.NextSave or 0)-os.clock())
+	task.delay(waitTime,function()
+		self.SaveQueued=false
+		self.NextSave=os.clock()+.3
+		if not self.Dead then self:FlushConfig() end
+	end)
+end
+function Window:_startConfig()
+	if self.Options.AutoSave==false then self:_status("Off") return end
+	local store,key=storage(self)
+	if not store then return end
+	self.Restoring=true
+	task.delay(10,function()
+		if self.Restoring and not self.Dead then
+			self.Restoring=false
+			self:_status("Load timeout","Preferences unavailable. Autosave paused.")
+			self:_queue()
+		end
+	end)
+	local ok,json=pcall(store.Read,key)
+	if self.Dead or not self.Restoring then return end
+	if ok and json~=nil then
+		local applied,valid=pcall(self.ImportConfig,self,json,self.Options.SilentLoad==true)
+		ok=applied and valid
+	end
+	self.Restoring=false
+	self:_queue()
+	if not ok then
+		self:_status("Load failed","Preferences unreadable. Autosave paused to protect the saved copy.")
+		return
+	end
+	self.Store,self.StoreKey=store,key
+	self:_status(store.Name or "Ready")
 end
 
 -- Client-local storage survives reloading the UI in this session. JSON is portable.
@@ -981,7 +1093,8 @@ function Window:ListConfigs()
 	return names
 end
 function Window:OpenConfigs()
-	local pane,w,h=self:_float(nil,340,376,"Config manager")
+	local pane,w,h=self:_float(nil,340,376,"Configs")
+	self.StorageLabel=label(pane,self:GetConfigStatus(),w-168,1,122,37,self.Accent,12,true,true)
 	local s=scroll(pane)
 	place(s,0,40,w,h-46)
 	local width=w-28
@@ -1426,6 +1539,7 @@ function Window:_settings(l)
 	chip(s,"Search everything",12,366,w-24,32,false,self.Accent,function() self:OpenSearch() end)
 	chip(s,if self.ReduceMotion then "Reduced motion: On" else "Reduced motion: Off",12,404,w-24,32,self.ReduceMotion,self.Accent,function()
 		self.ReduceMotion=not self.ReduceMotion
+		self:_changed()
 		self:_queue()
 	end)
 end
@@ -1898,10 +2012,18 @@ function Veltara:CreateWindow(options)
 		self.Drag=nil
 		self:_queue()
 	end)
+	connect(Players.PlayerRemoving,function(player)
+		if player==Players.LocalPlayer and self.Dirty then self:FlushConfig() end
+	end)
 	connect(self.Gui.Destroying,function()
+		if self.Dirty then self:FlushConfig() end
 		self.Dead=true
 		if self.Effect then self.Effect:Destroy() self.Effect=nil end
 		for _,c in self.Connections do c:Disconnect() end
+	end)
+	-- Defer until synchronous scripts have registered their sections and controls.
+	task.defer(function()
+		if not self.Dead then self:_startConfig() end
 	end)
 	self:_queue()
 	return self

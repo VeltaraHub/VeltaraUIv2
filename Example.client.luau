@@ -2,8 +2,9 @@
 local VeltaraUI = require(game:GetService("ReplicatedStorage"):WaitForChild("VeltaraUI"))
 local window = VeltaraUI:CreateWindow({
 	Title = "VeltaraHub",
-	Subtitle = "Prism Blue  ·  v2.4",
+	Subtitle = "Prism Blue  ·  v2.4.1",
 	ConfigId = "PrismGallery",
+	AutoSave = true,
 	Loading = true,
 	TooltipDelay = .45,
 	Theme = "Prism",
@@ -113,7 +114,7 @@ theme:CreateColorPicker({Title="Accent",Tooltip="Drag to preview a color or past
 	Callback=function(color) window:SetAccent(color) end})
 theme:CreateDropdown({Title="Gem size",Items={"Small","Medium","Large"},Callback=function(size) window:SetGemSize(size) end})
 local presets=style:CreateSection({Title="Presets",Icon="Layers",Column=2})
-presets:CreateParagraph({Title="Named presets last for this session. Export JSON to keep a copy for later."})
+presets:CreateParagraph({Title="Check autosave status in Configs. Named presets last for this session."})
 presets:CreateButton({Title="Manage presets",Callback=function() window:OpenConfigs() end})
 local info=style:CreateSection({Title="Component API"})
 local note=info:CreateParagraph({Title="Controls can be updated with Set, read with Get, or hidden with SetVisible."})
