@@ -1,6 +1,21 @@
-# VeltaraUI v2.2 · Prism Blue
+# VeltaraUI v2.3 · Prism Blue
 
 Library antarmuka Luau untuk Roblox, dijalankan di client. Warna awal `#60B4FF`. Gem **Small** memakai area sentuh 56 × 56 px, dengan bentuk berlian yang sudah memperhitungkan rotasi. Gear membuka pilihan warna, ukuran Gem dan pengurangan animasi.
+
+## Ikon 2.3
+
+Buka **Interface → Icons** di demo untuk melihat 38 ikon bawaan. Ikon memakai kurva Path2D lokal pada grid 24 unit. Nama ikon tidak membedakan huruf kapital. Gunakan `Icon` saat membuat halaman, section, label, atau paragraf. Gunakan `rbxassetid://` dengan ID gambar yang diizinkan untuk ikon kustom berwarna mengikuti tema.
+
+```luau
+local icons = VeltaraUI.GetIcons()
+print(table.concat(icons, ", "))
+local page = window:CreatePage({Title = "Inventory", Icon = "Bag"})
+local tab = page:CreateTab({Title = "Items"})
+local section = tab:CreateSection({Title = "Rewards", Icon = "Gift"})
+section:CreateLabel({Title = "Ready", Icon = "Check"})
+```
+
+Alias lama seperti `♫`, `✓`, `⚙` dan `i` memakai ikon baru. Gunakan `Star` untuk bintang Veltara, `Settings` untuk gear, dan `Dashboard` untuk grid empat kotak. Nama lain yang tidak dikenali tetap ditampilkan sebagai teks.
 
 ## Animasi 2.2
 
@@ -94,7 +109,7 @@ Semua metode berikut dipanggil dari section. Lihat `Example.client.luau` untuk c
 - Kontrol nilai mendukung `Get()`, `Set(value)`, `Set(value, true)` untuk melewati callback, dan `SetVisible(boolean)`. Tambahkan Description untuk keterangan pada kontrol nilai.
 - `window:SetAccent(Color3)`, `window:SetGemSize("Small" | "Medium" | "Large")`, `window:Minimize()`, `window:Restore()`, `window:Destroy()`.
 - `page:Select()`, `tab:Select()`, `section:SetCollapsed(boolean)`. Section menerima Collapsed dan Column opsional. Urutan otomatis bergantian kiri dan kanan.
-- Ikon bawaan memakai nama Home, Star, Display, Controls, Gift, Bag, Shield, Layers. Karakter teks juga diterima jika font Roblox mendukungnya.
+- Nama ikon bawaan tersedia melalui `VeltaraUI.GetIcons()`.
 - Banner opsional hanya digunakan di halaman Dashboard pada demo. Berikan Banner = { Title = "...", Subtitle = "...", Image = "rbxassetid://..." } pada CreatePage.
 - Logo bawaan adalah gambar V geometris dari elemen Roblox. Untuk logo asli, impor PNG transparan milikmu sebagai gambar Roblox milik proyek dan isi opsi Logo pada CreateWindow dengan ID gambar yang bisa diakses experience. Gunakan format `rbxassetid://123456789` dengan nomor milikmu. Tidak perlu mengunggah gambar untuk mencoba demo.
 - Panel menggunakan ukuran area aman ScreenGui. Saat ruang isi kurang dari 452 px, section disusun satu kolom. Saat lebar jendela kurang dari 600 px, sidebar berubah menjadi baris navigasi horizontal yang bisa digulir. Area section bergulir terpisah. Header dan tab tetap terlihat.

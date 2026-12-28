@@ -112,6 +112,23 @@ return function(lib)
 		w.Full=true
 		w:_draw()
 		assert(w.Main.Size.X.Offset==1350)
+		local gallery=page:CreateTab({Title="Icons"})
+		local icons=gallery:CreateSection({Title="Glyphs"})
+		local names=lib.GetIcons()
+		assert(#names>=38)
+		for _,name in names do icons:CreateLabel({Title=name,Icon=name}) end
+		for _,name in {"♫","✓","⚙","i","settings"} do icons:CreateLabel({Title=name,Icon=name}) end
+		gallery:Select()
+		task.wait()
+		local count=0
+		for _,obj in w.Scroll.Glyphs:GetDescendants() do
+			if obj.Name=="Icon" then
+				local path=obj:FindFirstChildOfClass("Path2D")
+				assert(path and #path:GetControlPoints()>=2)
+				count+=1
+			end
+		end
+		assert(count==#names+7,"Missing label, section, or disclosure icon")
 	end)
 	w:Destroy()
 	assert(ok,err)

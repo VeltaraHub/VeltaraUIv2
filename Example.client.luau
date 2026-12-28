@@ -2,7 +2,7 @@
 local VeltaraUI = require(game:GetService("ReplicatedStorage"):WaitForChild("VeltaraUI"))
 local window = VeltaraUI:CreateWindow({
 	Title = "VeltaraHub",
-	Subtitle = "Prism Blue  ·  v2.2",
+	Subtitle = "Prism Blue  ·  v2.3",
 	ToggleKey = Enum.KeyCode.RightShift,
 	-- Logo = "rbxassetid://YOUR_UPLOADED_IMAGE_ID",
 	-- Defaults: Accent = Color3.fromRGB(96,180,255), GemSize = "Small"
@@ -13,17 +13,17 @@ local function log(name)
 	end
 end
 
-local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Home",
+local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Dashboard",
 	Banner={Title="Welcome back, "..game:GetService("Players").LocalPlayer.DisplayName,
 		Subtitle="Prism Blue  ·  Component gallery",Badge="VELTARA HUB"}})
 local overview=home:CreateTab({Title="Overview"})
-local quick=overview:CreateSection({Title="Quick settings",Icon="Star"})
+local quick=overview:CreateSection({Title="Quick settings",Icon="Controls"})
 local notifications=quick:CreateToggle({Title="Notifications",Default=true,Callback=log("Notifications")})
 quick:CreateButton({Title="Test notification",Callback=function()
 	if notifications:Get() then window:Notify("Prism Blue","Your demo notification is here.") end
 end})
 quick:CreateButton({Title="Minimize to Gem",Callback=function() window:Minimize() end})
-local about=overview:CreateSection({Title="Welcome",Icon="i"})
+local about=overview:CreateSection({Title="Welcome",Icon="Info"})
 about:CreateParagraph({Title="Click the gear to change the accent or Gem size. Drag the header or the Gem to reposition it."})
 about:CreateLabel({Title="Right Shift toggles the window on PC."})
 
@@ -31,7 +31,7 @@ local event=window:CreatePage({Title="Event",Group="Game",Icon="Star"})
 local winter=event:CreateTab({Title="Winter"})
 local rewards=event:CreateTab({Title="Rewards"})
 local shop=event:CreateTab({Title="Shop"})
-local forge=winter:CreateSection({Title="Forge Warmth",Icon="Star",Column=1})
+local forge=winter:CreateSection({Title="Forge Warmth",Icon="Flame",Column=1})
 forge:CreateToggle({Title="Auto claim",Default=true,Callback=log("Auto claim")})
 forge:CreateDropdown({Title="Claim interval",Items={"5 minutes","10 minutes","30 minutes"},Callback=log("Interval")})
 forge:CreateToggle({Title="Notify on claim",Callback=log("Notify")})
@@ -78,21 +78,32 @@ for _,name in {"Camera","Lighting","Effects"} do
 	tab:CreateSection({Title=name}):CreateSlider({Title="Intensity",Min=0,Max=1,Step=.05,Default=.5,Callback=log(name)})
 	tab:CreateSection({Title="Preferences"}):CreateToggle({Title="Enabled",Default=true,Callback=log(name)})
 end
-local audio=window:CreatePage({Title="Audio",Icon="♫"}):CreateTab({Title="Mixer"})
+local audio=window:CreatePage({Title="Audio",Icon="Audio"}):CreateTab({Title="Mixer"})
 audio:CreateSection({Title="Volume"}):CreateSlider({Title="Master",Min=0,Max=100,Default=80,Suffix="%",Callback=log("Volume")})
 audio:CreateSection({Title="Output"}):CreateToggle({Title="Mute",Callback=log("Mute")})
 local controls=window:CreatePage({Title="Controls",Icon="Controls"}):CreateTab({Title="Input"})
 controls:CreateSection({Title="Keyboard"}):CreateKeybind({Title="Toggle health",Default=Enum.KeyCode.H,Callback=log("Key"),
 	OnPressed=function() health:Set(not health:Get()) end})
 controls:CreateSection({Title="Touch"}):CreateButton({Title="Toggle health",Callback=function() health:Set(not health:Get()) end})
-local style=window:CreatePage({Title="Interface",Group="System",Icon="Layers"}):CreateTab({Title="Appearance"})
+local interface=window:CreatePage({Title="Interface",Group="System",Icon="Layers"})
+local style=interface:CreateTab({Title="Appearance"})
+local icons=interface:CreateTab({Title="Icons"})
+local names=VeltaraUI.GetIcons()
+local mid=math.ceil(#names/2)
+for col=1,2 do
+	local first,last=(col-1)*mid+1,math.min(col*mid,#names)
+	local gallery=icons:CreateSection({Title=names[first].." – "..names[last],Icon="Layers",Column=col})
+	for i=first,last do
+		gallery:CreateLabel({Title=names[i],Icon=names[i]})
+	end
+end
 local theme=style:CreateSection({Title="Theme"})
 theme:CreateColorPicker({Title="Accent",Callback=function(color) window:SetAccent(color) end})
 theme:CreateDropdown({Title="Gem size",Items={"Small","Medium","Large"},Callback=function(size) window:SetGemSize(size) end})
 local info=style:CreateSection({Title="Component API"})
 local note=info:CreateParagraph({Title="Controls can be updated with Set, read with Get, or hidden with SetVisible."})
 info:CreateToggle({Title="Show hint",Default=true,Callback=function(v) note:SetVisible(v) end})
-local access=window:CreatePage({Title="Access",Icon="✓"}):CreateTab({Title="Text"})
+local access=window:CreatePage({Title="Access",Icon="Check"}):CreateTab({Title="Text"})
 access:CreateSection({Title="Long labels"}):CreateToggle({Title="Tampilkan pemberitahuan ketika hadiah musiman sudah tersedia",Description="Contoh teks panjang yang membungkus mengikuti lebar layar.",Callback=log("Long label")})
 access:CreateSection({Title="Navigation"}):CreateButton({Title="Back to Winter",Callback=function() winter:Select() end})
 home:Select()

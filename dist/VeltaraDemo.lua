@@ -40,10 +40,32 @@ local function move(win,obj,seconds,goal,delay,done)
 	tween:Play()
 end
 local function feedback(win,b,accent)
+	local marks=nil
 	local base,opacity=b.BackgroundColor3,b.BackgroundTransparency
 	local inside,down=false,false
 	local function update()
 		local t=if down then .25 elseif inside then .13 else 0
+		if not marks then
+			marks={}
+			for _,child in b:GetChildren() do
+				if child.Name=="Icon" and child:IsA("Frame") then
+					for _,part in child:GetChildren() do
+						if part:IsA("Path2D") then
+							table.insert(marks,{Path=part,Base=part.Color3,Weight=part.Thickness})
+						end
+					end
+				end
+			end
+		end
+		for _,mark in marks do
+			local tint=if down then ink elseif inside then accent or win.Accent else mark.Base
+			move(win,mark.Path,if down then .08 else .17,{
+				Color3=tint,Thickness=mark.Weight+(if down then .45 elseif inside then .22 else 0),
+			})
+		end
+		if b.Name=="Settings" and b:FindFirstChild("Icon") then
+			move(win,b.Icon,.23,{Rotation=if down then 38 elseif inside then 22.5 else 0})
+		end
 		move(win,b,if down then .07 else .16,{
 			BackgroundColor3=base:Lerp(accent or win.Accent,t),
 			BackgroundTransparency=if t>0 then math.min(opacity,.6) else opacity,
@@ -112,34 +134,141 @@ end
 local function picture(p,id,x,y,w,h)
 	return place(make("ImageLabel",p,{BackgroundTransparency=1,Image=id,ScaleType=Enum.ScaleType.Fit}),x,y,w,h)
 end
+-- Prism icons use a shared 24-unit grid. A curve stores two handles and its end.
+local function loop(...)
+	local path={...}
+	path.closed=true
+	return path
+end
+local function circle(x,y,r)
+	local k=r*.552285
+	return loop(x,y-r,{x+k,y-r,x+r,y-k,x+r,y},{x+r,y+k,x+k,y+r,x,y+r},
+		{x-k,y+r,x-r,y+k,x-r,y},{x-r,y-k,x-k,y-r,x,y-r})
+end
+local function rect(x,y,w,h,r)
+	local u,v=x+w,y+h
+	local k=r*.45
+	return loop(x+r,y,u-r,y,{u-k,y,u,y+k,u,y+r},u,v-r,{u,v-k,u-k,v,u-r,v},
+		x+r,v,{x+k,v,x,v-k,x,v-r},x,y+r,{x,y+k,x+k,y,x+r,y})
+end
 local paths={
-	Sidebar={{1,2,15,2,15,14,1,14,1,2},{6,2,6,14}},
-	Expand={{1,6,1,1,6,1},{10,1,15,1,15,6},{1,10,1,15,6,15},{10,15,15,15,15,10}},
-	Close={{3,3,13,13},{3,13,13,3}},
-	Bell={{2,12,4,9,4,5,6,2,10,2,12,5,12,9,14,12,2,12},{7,14,9,14}},
-	Minus={{3,8,13,8}}, Down={{4,6,8,10,12,6}}, Right={{6,4,10,8,6,12}},
-	Home={{2,8,8,2,14,8},{4,7,4,14,12,14,12,7}},
-	Star={{8,1,10,6,15,8,10,10,8,15,6,10,1,8,6,6,8,1}},
-	Display={{1,2,15,2,15,11,1,11,1,2},{8,11,8,14},{5,14,11,14}},
-	Controls={{2,3,14,3},{2,8,14,8},{2,13,14,13},{5,1,5,5},{11,6,11,10},{7,11,7,15}},
-	Gift={{2,5,14,5,14,8,2,8,2,5},{3,8,3,14,13,14,13,8},{8,5,8,14},{8,5,4,2,6,1,8,5,10,1,12,2,8,5}},
-	Bag={{3,5,13,5,14,14,2,14,3,5},{6,6,6,2,10,2,10,6}},
-	Shield={{8,1,14,4,13,11,8,15,3,11,2,4,8,1}},
-	Layers={{1,5,8,1,15,5,8,9,1,5},{1,9,8,13,15,9}},
+	Sidebar={rect(2.5,3.5,19,17,3),{9,4,9,20}},
+	Expand={{3,9,3,5,{3,4,4,3,5,3},9,3},{15,3,19,3,{20,3,21,4,21,5},21,9},
+		{21,15,21,19,{21,20,20,21,19,21},15,21},{9,21,5,21,{4,21,3,20,3,19},3,15}},
+	Close={{5,5,19,19},{19,5,5,19}},
+	Minus={{4,12,20,12}},
+	Down={{5,9,12,16,19,9}},
+	Right={{9,5,16,12,9,19}},
+	Bell={loop(5,11,{5,6,7.5,3,12,3},{16.5,3,19,6,19,11},{19,14,20,15,21,17},3,17,{4,15,5,14,5,11}),
+		{9.5,20,{10.5,22,13.5,22,14.5,20}}},
+	Home={loop(3,10,10.5,3.5,{11.5,2.6,12.5,2.6,13.5,3.5},21,10,21,18,
+		{21,20,20,21,18,21},15,21,15,14,9,14,9,21,6,21,{4,21,3,20,3,18})},
+	Dashboard={rect(3,3,7,7,1.6),rect(14,3,7,7,1.6),rect(3,14,7,7,1.6),rect(14,14,7,7,1.6)},
+	Star={loop(10,3,{11,10,12,11,18,12},{12,13,11,14,10,21},{9,14,8,13,2,12},{8,11,9,10,10,3}),
+		{19,2,19,8},{16,5,22,5}},
+	Display={rect(2,3,20,14,2.5),{12,17,12,21},{7,21,17,21}},
+	Controls={{2,6,5,6},{11,6,22,6},circle(8,6,2.7),{2,17,13,17},{19,17,22,17},circle(16,17,2.7)},
+	Gift={rect(2,8,20,5,1.3),{4,13,4,21,20,21,20,13},{12,8,12,21},
+		{12,8,{1,9,5,-5,12,8},{19,-5,23,9,12,8}}},
+	Bag={loop(4,7,20,7,21,19,{21,20,20,21,19,21},5,21,{4,21,3,20,3,19}),
+		{8,10,8,6,{8,1,16,1,16,6},16,10}},
+	Shield={loop(12,2,{15,4,18,5,21,5},21,10,{21,16,17,20,12,22},{7,20,3,16,3,10},3,5,{6,5,9,4,12,2})},
+	Layers={loop(2,7,12,2,22,7,12,12),{2,12,12,17,22,12},{2,17,12,22,22,17}},
+	Info={circle(12,12,9.5),{12,11,12,17},{12,7,12,8}},
+	Audio={{3,10,3,14},{7.5,6,7.5,18},{12,2,12,22},{16.5,8,16.5,16},{21,5,21,19}},
+	Check={circle(12,12,9.5),{7,12,10.5,15.5,17,9}},
+	Search={circle(10.5,10.5,7.5),{16,16,21.5,21.5}},
+	Reset={{3,4,3,10,9,10},{3,10,{5,1,19,0,21,10},{24,21,9,25,4,17}}},
+	Player={circle(12,7,4.3),{3,21,{3,12,21,12,21,21}}},
+	Flame={loop(11,2,{23,9,22,21,12,22},{5,22,1,14,7,8},{7,10,8,11,9,12},{11,9,12,6,11,2})},
+	Eye={loop(2,12,{7,2,17,2,22,12},{17,22,7,22,2,12}),circle(12,12,3)},
+	Settings={circle(12,12,3.4)},
+	Camera={loop(3,7,7,7,9,4,15,4,17,7,21,7,{22,7,22,8,22,9},22,18,{22,20,21,20,20,20},4,20,{2,20,2,19,2,18},2,9,{2,8,2,7,3,7}),circle(12,13,3.8)},
+	Folder={loop(2,6,{2,4,3,4,5,4},9,4,12,7,20,7,{22,7,22,8,22,10},22,18,{22,20,21,20,19,20},4,20,{2,20,2,19,2,17})},
+	Clock={circle(12,12,9.5),{12,6,12,12,16,15}},
+	Target={circle(12,12,8),circle(12,12,3),{12,1,12,5},{12,19,12,23},{1,12,5,12},{19,12,23,12}},
+	Box={loop(3,7,12,2,21,7,21,17,12,22,3,17),{3,7,12,12,21,7},{12,12,12,22},{7.5,4.5,16.5,9.5}},
+	Map={loop(2,6,8,3,16,6,22,3,22,18,16,21,8,18,2,21),{8,3,8,18},{16,6,16,21}},
+	Location={loop(12,22,{9,19,4,14,4,10},{4,-.5,20,-.5,20,10},{20,14,15,19,12,22}),circle(12,10,2.8)},
+	Tasks={rect(4,3,16,18,2.5),{8,8,16,8},{8,12,16,12},{8,16,12,16}},
+	Mining={{3,21,15,9},{5,6,{10,1,14,2,18,6},{22,10,22,15,18,19},{17,13,11,7,5,6}}},
+	Sword={loop(7,14,18,3,21,3,21,6,10,17),{4,11,13,20},{8,16,3,21}},
+	Keyboard={rect(2,5,20,14,2),{7,15,17,15},{6,10,7,10},{10,10,11,10},{14,10,15,10},{18,10,19,10}},
+	Link={{10,13,{14,17,17,12,20,9},{25,4,18,-1,14,4},12,6},{14,11,{10,7,7,12,4,15},{-1,20,6,25,10,20},12,18}},
+	Bolt={loop(14,2,4,14,11,14,10,22,20,10,13,10)},
 }
-local function icon(p,name,x,y,w,h,color)
-	local strokes=paths[name]
-	if not strokes then label(p,name,x,y,w,h,color,15,true,true) return end
-	for _,points in strokes do
-		for i=1,#points-2,2 do
-			local dx,dy=points[i+2]-points[i],points[i+3]-points[i+1]
-			local length=math.sqrt(dx*dx+dy*dy)
-			local segment=box(p,0,0,length+1,1,color)
-			segment.AnchorPoint=Vector2.new(.5,.5)
-			segment.Position=px(x+w/2-8+points[i]+dx/2,y+h/2-8+points[i+1]+dy/2)
-			segment.Rotation=math.deg(math.atan2(dy,dx))
+local gear=loop()
+for i=0,7 do
+	for j,radius in {8.1,10.3,10.3,8.1} do
+		local angle=(i+(j-2.5)*.23)*math.pi/4
+		table.insert(gear,12+math.cos(angle)*radius)
+		table.insert(gear,12+math.sin(angle)*radius)
+	end
+end
+table.insert(paths.Settings,gear)
+local aliases={["⚙"]="Settings",["♫"]="Audio",["✓"]="Check",["×"]="Close",i="Info",
+	Inventory="Box",Quest="Tasks",Shop="Bag",Event="Star",Teleport="Location",Forge="Flame",Visual="Eye",Music="Audio",
+	Gear="Settings",Monitor="Display",User="Player",Sliders="Controls",Sparkles="Star",
+	["chevron-down"]="Down",["chevron-right"]="Right",["shopping-bag"]="Bag"}
+for name in paths do aliases[string.lower(name)]=name end
+local names={}
+for key,val in aliases do names[string.lower(key)]=val end
+function Veltara.GetIcons()
+	local result={}
+	for name in paths do table.insert(result,name) end
+	table.sort(result)
+	return result
+end
+
+local compiled={}
+local function compileStroke(stroke)
+	local nodes={{stroke[1],stroke[2]}}
+	local i=3
+	while i<=#stroke do
+		local part=stroke[i]
+		if type(part)=="table" then
+			local prev=nodes[#nodes]
+			prev[5],prev[6]=part[1]-prev[1],part[2]-prev[2]
+			table.insert(nodes,{part[5],part[6],part[3]-part[5],part[4]-part[6]})
+			i+=1
+		else
+			table.insert(nodes,{part,stroke[i+1]})
+			i+=2
 		end
 	end
+	if stroke.closed and nodes[1][1]==nodes[#nodes][1] and nodes[1][2]==nodes[#nodes][2] then
+		local last=table.remove(nodes)
+		nodes[1][3],nodes[1][4]=last[3],last[4]
+	end
+	local points={}
+	for _,n in nodes do
+		table.insert(points,Path2DControlPoint.new(UDim2.fromScale(n[1]/24,n[2]/24),
+			UDim2.fromScale((n[3] or 0)/24,(n[4] or 0)/24),UDim2.fromScale((n[5] or 0)/24,(n[6] or 0)/24)))
+	end
+	return points
+end
+local function icon(p,name,x,y,w,h,color)
+	name=names[string.lower(tostring(name))] or name
+	local strokes=paths[name]
+	if not strokes then
+		if type(name)=="string" and string.match(name,"^rbxassetid://%d+$") then
+			local img=picture(p,name,x+(w-18)/2,y+(h-18)/2,18,18)
+			img.ImageColor3=color
+			return img
+		end
+		return label(p,tostring(name),x,y,w,h,color,15,true,true)
+	end
+	local small=name=="Down" or name=="Right"
+	local d=if small or name=="Reset" then 16 else 20
+	local holder=box(p,x+w/2,y+h/2,d,d,nil)
+	holder.AnchorPoint=Vector2.new(.5,.5)
+	holder.Name="Icon"
+	for _,stroke in strokes do
+		if not compiled[stroke] then compiled[stroke]=compileStroke(stroke) end
+		local path=make("Path2D",holder,{Color3=color,Thickness=if small then 1.9 else 2,Closed=stroke.closed or false,Visible=true})
+		path:SetControlPoints(compiled[stroke])
+	end
+	return holder
 end
 local function logo(p,id,x,y,d)
 	if id and id~="" then
@@ -149,10 +278,24 @@ local function logo(p,id,x,y,d)
 	-- The gap, the four-point star and both facets share a single transparent surface.
 	x,y=math.round(x),math.round(y)
 	for i=0,d-1 do
-		local t=i/d
+		local t=(i+.5)/d
 		local function span(left,right,c)
-			local a,b=math.round(left*d),math.round(right*d)
-			if b>a then box(p,x+a,y+i,b-a,1,c) end
+			local a,b=left*d,right*d
+			if b<=a then return end
+			local first,last=math.floor(a),math.ceil(b)
+			local width=last-first
+			local strip=box(p,x+first,y+i,width,1,c)
+			if width==1 then
+				strip.BackgroundTransparency=1-math.clamp(b-a,0,1)
+			else
+				local keys={NumberSequenceKeypoint.new(0,math.clamp((a-first)*1.55,0,1))}
+				if width>=3 then
+					table.insert(keys,NumberSequenceKeypoint.new(1.4/width,0))
+					table.insert(keys,NumberSequenceKeypoint.new(1-1.4/width,0))
+				end
+				table.insert(keys,NumberSequenceKeypoint.new(1,math.clamp((last-b)*1.55,0,1)))
+				make("UIGradient",strip,{Transparency=NumberSequence.new(keys)})
+			end
 		end
 		if t<.72 then
 			span(.52*t,math.min(.2+.52*t,.75-.52*t),rgb(250,252,255):Lerp(rgb(181,202,224),t))
@@ -359,7 +502,14 @@ function Window:_gem()
 end
 local function chip(p,s,x,y,w,h,selected,accent,cb)
 	local b=box(p,x,y,w,h,if selected then panel:Lerp(accent,.2) else rgb(39,41,50),7,cb)
-	label(b,s,4,0,w-8,h,if selected then accent else ink,12,true,true)
+	if s=="×" then
+		icon(b,"Close",0,0,w,h,dim)
+	elseif s=="Reset" then
+		icon(b,"Reset",2,0,22,h,dim)
+		label(b,s,25,0,w-28,h,ink,11,true,true)
+	else
+		label(b,s,4,0,w-8,h,if selected then accent else ink,12,true,true)
+	end
 	return b
 end
 local function row(win,p,c,y,w)
@@ -375,8 +525,10 @@ local function row(win,p,c,y,w)
 		return (o.Height or 86)+8
 	end
 	if k=="Label" or k=="Paragraph" then
-		local n=math.max(36,measure(title,w,13))
-		label(p,title,x,y+4,w,n,if k=="Label" then dim else ink,13,k=="Paragraph",false,true)
+		local offset=if o.Icon then 29 else 0
+		local n=math.max(32,measure(title,w-offset,13))
+		if o.Icon then icon(p,o.Icon,x,y+4,20,n,a) end
+		label(p,title,x+offset,y+4,w-offset,n,if k=="Label" then dim else ink,13,k=="Paragraph",false,true)
 		return n+8
 	end
 	if k=="Button" then
@@ -770,9 +922,7 @@ local function drawSidebar(win,l,chrome,sideOld)
 	if search then
 		local field=box(chrome,12,bar+12,side-24,34,panel,8)
 		outline(field)
-		local lens=box(field,11,10,11,11,nil,6)
-		outline(lens,dim)
-		box(field,19,21,6,1,dim).Rotation=45
+		icon(field,"Search",6,0,20,34,dim)
 		local input=make("TextBox",field,{Name="Search",Text=win.Query,PlaceholderText="Search tabs",
 			Font=Enum.Font.GothamMedium,TextSize=12,TextColor3=ink,PlaceholderColor3=dim,
 			BackgroundTransparency=1,ClearTextOnFocus=false,ClipsDescendants=true,TextXAlignment=Enum.TextXAlignment.Left})
@@ -932,7 +1082,7 @@ function Window:_draw()
 	tool("Close",function() self.Modal="Close" self.Settings=false self:_queue() end)
 	if w>=420 then tool("Expand",function() self.Full=not self.Full self.Pos=nil self:_queue() end,self.Full) end
 	tool("Minus",function() self:Minimize() end)
-	tool("⚙",function() self.Modal=nil self.Settings=not self.Settings self:_queue() end,self.Settings)
+	tool("Settings",function() self.Modal=nil self.Settings=not self.Settings self:_queue() end,self.Settings)
 	if w>=360 then tool("Bell",function() self.Modal="Inbox" self.Unread=false self.Settings=false self:_queue() end,self.Unread) end
 	if l.Side>0 then tool("Sidebar",function() self.Collapsed=not self.Collapsed self:_queue() end,self.Collapsed) end
 	local drag=box(head,0,0,right,bar,nil,nil,function() end)
@@ -947,7 +1097,7 @@ function Window:_draw()
 	local title=self.Options.Title or "VELTARA  02"
 	local tw=math.min(right-53,textWidth(title,16)+6)
 	label(drag,title,52,0,tw,bar,ink,15,true)
-	if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v2.2",tw+60,0,right-tw-68,bar,dim,13) end
+	if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v2.3",tw+60,0,right-tw-68,bar,dim,13) end
 	box(chrome,0,bar-1,w,1,line)
 	drawSidebar(self,l,chrome,sideOld)
 	local page=self.Page
@@ -979,6 +1129,7 @@ function Window:_draw()
 			self:_navigate()
 		end)
 		reset.Name="Reset"
+		feedback(self,reset)
 	end
 	local inset=if separate then 0 else margin
 	strip(chrome,page.Children,tab,left+inset,l.Top-44,l.Body-2*inset,38,a)
@@ -1123,7 +1274,7 @@ return Veltara
 end)()
 local window = VeltaraUI:CreateWindow({
 	Title = "VeltaraHub",
-	Subtitle = "Prism Blue  ·  v2.2",
+	Subtitle = "Prism Blue  ·  v2.3",
 	ToggleKey = Enum.KeyCode.RightShift,
 	-- Logo = "rbxassetid://YOUR_UPLOADED_IMAGE_ID",
 	-- Defaults: Accent = Color3.fromRGB(96,180,255), GemSize = "Small"
@@ -1134,17 +1285,17 @@ local function log(name)
 	end
 end
 
-local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Home",
+local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Dashboard",
 	Banner={Title="Welcome back, "..game:GetService("Players").LocalPlayer.DisplayName,
 		Subtitle="Prism Blue  ·  Component gallery",Badge="VELTARA HUB"}})
 local overview=home:CreateTab({Title="Overview"})
-local quick=overview:CreateSection({Title="Quick settings",Icon="Star"})
+local quick=overview:CreateSection({Title="Quick settings",Icon="Controls"})
 local notifications=quick:CreateToggle({Title="Notifications",Default=true,Callback=log("Notifications")})
 quick:CreateButton({Title="Test notification",Callback=function()
 	if notifications:Get() then window:Notify("Prism Blue","Your demo notification is here.") end
 end})
 quick:CreateButton({Title="Minimize to Gem",Callback=function() window:Minimize() end})
-local about=overview:CreateSection({Title="Welcome",Icon="i"})
+local about=overview:CreateSection({Title="Welcome",Icon="Info"})
 about:CreateParagraph({Title="Click the gear to change the accent or Gem size. Drag the header or the Gem to reposition it."})
 about:CreateLabel({Title="Right Shift toggles the window on PC."})
 
@@ -1152,7 +1303,7 @@ local event=window:CreatePage({Title="Event",Group="Game",Icon="Star"})
 local winter=event:CreateTab({Title="Winter"})
 local rewards=event:CreateTab({Title="Rewards"})
 local shop=event:CreateTab({Title="Shop"})
-local forge=winter:CreateSection({Title="Forge Warmth",Icon="Star",Column=1})
+local forge=winter:CreateSection({Title="Forge Warmth",Icon="Flame",Column=1})
 forge:CreateToggle({Title="Auto claim",Default=true,Callback=log("Auto claim")})
 forge:CreateDropdown({Title="Claim interval",Items={"5 minutes","10 minutes","30 minutes"},Callback=log("Interval")})
 forge:CreateToggle({Title="Notify on claim",Callback=log("Notify")})
@@ -1199,21 +1350,32 @@ for _,name in {"Camera","Lighting","Effects"} do
 	tab:CreateSection({Title=name}):CreateSlider({Title="Intensity",Min=0,Max=1,Step=.05,Default=.5,Callback=log(name)})
 	tab:CreateSection({Title="Preferences"}):CreateToggle({Title="Enabled",Default=true,Callback=log(name)})
 end
-local audio=window:CreatePage({Title="Audio",Icon="♫"}):CreateTab({Title="Mixer"})
+local audio=window:CreatePage({Title="Audio",Icon="Audio"}):CreateTab({Title="Mixer"})
 audio:CreateSection({Title="Volume"}):CreateSlider({Title="Master",Min=0,Max=100,Default=80,Suffix="%",Callback=log("Volume")})
 audio:CreateSection({Title="Output"}):CreateToggle({Title="Mute",Callback=log("Mute")})
 local controls=window:CreatePage({Title="Controls",Icon="Controls"}):CreateTab({Title="Input"})
 controls:CreateSection({Title="Keyboard"}):CreateKeybind({Title="Toggle health",Default=Enum.KeyCode.H,Callback=log("Key"),
 	OnPressed=function() health:Set(not health:Get()) end})
 controls:CreateSection({Title="Touch"}):CreateButton({Title="Toggle health",Callback=function() health:Set(not health:Get()) end})
-local style=window:CreatePage({Title="Interface",Group="System",Icon="Layers"}):CreateTab({Title="Appearance"})
+local interface=window:CreatePage({Title="Interface",Group="System",Icon="Layers"})
+local style=interface:CreateTab({Title="Appearance"})
+local icons=interface:CreateTab({Title="Icons"})
+local names=VeltaraUI.GetIcons()
+local mid=math.ceil(#names/2)
+for col=1,2 do
+	local first,last=(col-1)*mid+1,math.min(col*mid,#names)
+	local gallery=icons:CreateSection({Title=names[first].." – "..names[last],Icon="Layers",Column=col})
+	for i=first,last do
+		gallery:CreateLabel({Title=names[i],Icon=names[i]})
+	end
+end
 local theme=style:CreateSection({Title="Theme"})
 theme:CreateColorPicker({Title="Accent",Callback=function(color) window:SetAccent(color) end})
 theme:CreateDropdown({Title="Gem size",Items={"Small","Medium","Large"},Callback=function(size) window:SetGemSize(size) end})
 local info=style:CreateSection({Title="Component API"})
 local note=info:CreateParagraph({Title="Controls can be updated with Set, read with Get, or hidden with SetVisible."})
 info:CreateToggle({Title="Show hint",Default=true,Callback=function(v) note:SetVisible(v) end})
-local access=window:CreatePage({Title="Access",Icon="✓"}):CreateTab({Title="Text"})
+local access=window:CreatePage({Title="Access",Icon="Check"}):CreateTab({Title="Text"})
 access:CreateSection({Title="Long labels"}):CreateToggle({Title="Tampilkan pemberitahuan ketika hadiah musiman sudah tersedia",Description="Contoh teks panjang yang membungkus mengikuti lebar layar.",Callback=log("Long label")})
 access:CreateSection({Title="Navigation"}):CreateButton({Title="Back to Winter",Callback=function() winter:Select() end})
 home:Select()
