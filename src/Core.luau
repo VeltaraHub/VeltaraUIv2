@@ -131,6 +131,7 @@ local function place(o,x,y,w,h)
 	o.Size=px(math.max(0,math.floor(w)),math.max(0,math.floor(h)))
 	return o
 end
+local themeWindow,themeAccent
 local function box(p,x,y,w,h,c,r,click)
 	local o=make(if click then "TextButton" else "Frame",p,{
 		BorderSizePixel=0,BackgroundTransparency=if c then 0 else 1,BackgroundColor3=c or bg})
@@ -139,13 +140,18 @@ local function box(p,x,y,w,h,c,r,click)
 		o.AutoButtonColor=false
 		o.Activated:Connect(click)
 	end
-	if r then make("UICorner",o,{CornerRadius=UDim.new(0,r)}) end
+	if r then
+		local corner=themeWindow and themeWindow.CornerStyle
+		if r>=5 and r<=14 and math.min(w,h)>2*r and math.max(w,h)>42 then
+			if corner=="Sharp" then r=2 elseif corner=="Rounded" then r=math.min(r+4,16) end
+		end
+		make("UICorner",o,{CornerRadius=UDim.new(0,r)})
+	end
 	return place(o,x,y,w,h)
 end
 local function outline(o,c)
 	return make("UIStroke",o,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=c or line,Thickness=1})
 end
-local themeWindow,themeAccent
 local function ringFor(field,target)
 	local stroke=outline(target or field,themeAccent or blue)
 	stroke.Transparency=1

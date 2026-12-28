@@ -109,16 +109,7 @@ function Window:SetAnimationSpeed(v) change(self,"AnimationSpeed",math.clamp(v,.
 function Window:SetFont(name) assert(fonts[name],"Unsupported font") change(self,"Font",name) end
 function Window:SetTitle(title) self.Options.Title=title self:_queue() end
 function Window:SetSidebarCollapsed(v) self.Collapsed=v self:_queue() end
-function Window:SetToggleKey(key)
-	if key~=nil and (typeof(key)~="EnumItem" or key.EnumType~=Enum.KeyCode or key==Enum.KeyCode.Unknown) then return false end
-	for _,c in self.Shortcuts do
-		if key and (c.Key==key or c.Value==key) then return false end
-	end
-	self.Options.ToggleKey=key
-	self:_changed()
-	self:_queue()
-	return true
-end
+function Window:SetToggleKey(key) return self:SetBinding(self,key) end
 function Window:SetTheme(name)
 	assert(themes[name],"Unknown theme")
 	self.Theme=name

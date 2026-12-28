@@ -1,5 +1,6 @@
 function Window:_queue()
 	if self.Pending or self.Dead or self.Restoring then return end
+	if self.BatchRows then self.BatchDraw=true return end
 	self.Pending=true
 	task.defer(function()
 		self.Pending=false
@@ -89,12 +90,14 @@ function Window:_clean(redraw)
 	end
 	clear(self.RenderConnections)
 	if not redraw then
+		if self.WidgetCleanup then self.WidgetCleanup() end
 		clear(self.Connections)
 		for obj,tween in active do active[obj]=nil tween:Cancel() end
 		for _,page in self.Children do
 			for _,tab in page.Children do
 				for _,sec in tab.Children do
 					for _,c in sec.Children do
+						if c.Kind=="Keybind" and c.Active and c.Options.Mode=="Hold" then c:_press(false) end
 						if c.Listeners then for conn in table.clone(c.Listeners) do conn:Disconnect() end end
 						c.UpdateTitle=nil c.Paint=nil c.Anchor=nil c.Slot=nil c.RefreshRow=nil c.Chevron=nil
 					end
@@ -148,22 +151,104 @@ function Window:_saveGem()
 	self.GemFraction=Vector2.new(x/math.max(1,width),y/math.max(1,height))
 	if self.Options.RememberGemPosition~=false then self:_changed() end
 end
+local function widgetMeter(win,body,w,h,scale,opacity)
+	local g=win.Gem
+	local fh=math.round(34*scale)
+	local face=box(body,2,(h-fh)/2,w-4,fh,panel,math.round(10*scale))
+	face.BackgroundTransparency=opacity
+	outline(face,line:Lerp(win.Accent,.18))
+	local pad=math.round(12*scale)
+	local half=math.floor((w-4)/2)
+	label(face,"Veltara",pad,0,half-pad,fh,ink,math.round(13*scale),true)
+	local fps=label(face,"— FPS",half,0,half-pad,fh,win.Accent,math.round(12*scale),true)
+	fps.TextXAlignment=Enum.TextXAlignment.Right
+	fps.Name="FPS"
+	local frames,elapsed,idle=0,0,0
+	local hovered,dimmed=false,false
+	local ticker
+	local function wake()
+		idle=0
+		if dimmed and not win.Flying then move(win,body,.12,{GroupTransparency=0}) end
+		dimmed=false
+	end
+	local function tick(dt)
+		if win.Dead or not g.Visible or win.Flying then return end
+		frames+=1
+		elapsed+=dt
+		if elapsed>=.5 then
+			fps.Text=math.round(frames/elapsed).." FPS"
+			frames,elapsed=0,0
+		end
+		if win.Options.WidgetAutoHide and not dimmed and not hovered and not win.Drag then
+			idle+=dt
+			if idle>=3 then
+				dimmed=true
+				move(win,body,.18,{GroupTransparency=.76})
+			end
+		end
+	end
+	local function sync()
+		if ticker then ticker:Disconnect() ticker=nil end
+		frames,elapsed,idle=0,0,0
+		dimmed,hovered=false,false
+		if g.Visible and not win.Dead then
+			if not win.Flying then move(win,body,0,{GroupTransparency=0}) end
+			ticker=game:GetService("RunService").PreRender:Connect(tick)
+		end
+	end
+	local hooks={
+		g:GetPropertyChangedSignal("Visible"):Connect(sync),
+		g.MouseEnter:Connect(function() hovered=Input.MouseEnabled wake() end),
+		g.MouseLeave:Connect(function() hovered=false wake() end),
+		g.InputBegan:Connect(function(i) if pointer(i) then wake() end end),
+	}
+	win.WidgetCleanup=function()
+		if ticker then ticker:Disconnect() ticker=nil end
+		for _,connection in hooks do connection:Disconnect() end
+		win.WidgetCleanup=nil
+	end
+	sync()
+end
 function Window:_gem()
-	local w=sizes[self.GemSize]
+	local mode=self.MinimizeMode or "Gem"
+	local scale=math.clamp(self.Options.WidgetScale or 1,.75,1.5)
+	local opacity=math.clamp(self.Options.WidgetTransparency or .06,0,.65)
+	local w,h=sizes[self.GemSize],sizes[self.GemSize]
+	if mode=="Widget" then
+		w,h=math.round(158*scale),math.max(44,math.round(40*scale))
+	elseif mode=="Bar" then
+		w,h=154,44
+	end
 	local d=math.floor(w/1.27)
 	local g=self.Gem
 	local s=self.Root.AbsoluteSize
-	local pos=if self.GemFraction then self.GemFraction*(s-Vector2.new(w,w)) else self.GemPos or Vector2.new(16,math.floor((s.Y-w)/2))
-	self.GemPos=Vector2.new(math.clamp(pos.X,0,math.max(0,s.X-w)),math.clamp(pos.Y,0,math.max(0,s.Y-w)))
+	local pos=if self.GemFraction then self.GemFraction*(s-Vector2.new(w,h)) else self.GemPos or Vector2.new(16,math.floor((s.Y-h)/2))
+	self.GemPos=Vector2.new(math.clamp(pos.X,0,math.max(0,s.X-w)),math.clamp(pos.Y,0,math.max(0,s.Y-h)))
 	move(self,g,0,{Position=px(self.GemPos.X,self.GemPos.Y)})
-	place(g,self.GemPos.X,self.GemPos.Y,w,w)
-	if self.GemVisual and self.GemWidth==w and self.GemColor==self.Accent and self.GemTheme==self.Theme then return end
+	place(g,self.GemPos.X,self.GemPos.Y,w,h)
+	local signature=table.concat({mode,w,h,self.Theme,self.Font,self.Accent:ToHex(),opacity,self.Options.Title or ""},"|")
+	if self.GemVisual and self.GemSignature==signature then return end
+	if self.WidgetCleanup then self.WidgetCleanup() end
 	g:ClearAllChildren()
-	self.GemWidth,self.GemColor,self.GemTheme=w,self.Accent,self.Theme
+	self.GemSignature=signature
 	local body=make("CanvasGroup",g,{Name="Prism",Size=UDim2.fromScale(1,1),Position=UDim2.fromScale(.5,.5),
 		AnchorPoint=Vector2.new(.5,.5),BackgroundTransparency=1})
 	self.GemVisual=body
 	self.GemPress=make("UIScale",body,{Scale=1})
+	if mode=="Widget" then
+		widgetMeter(self,body,w,h,scale,opacity)
+		return
+	elseif mode=="Bar" then
+		local face=box(body,2,4,w-4,h-8,panel,10)
+		outline(face,line)
+		logo(face,self.Options.Logo,10,8,20)
+		label(face,self.Options.Title or "Veltara",38,0,w-52,h-8,ink,13,true)
+		return
+	elseif mode=="Logo" then
+		local mark=math.floor(w*.61)
+		logo(body,self.Options.Logo,(w-mark)/2,(h-mark)/2,mark)
+		return
+	end
 	local shadow=box(body,(w-d)/2,(w-d)/2+2,d,d,rgb(3,8,16),math.round(d*.25))
 	shadow.Rotation=45
 	shadow.BackgroundTransparency=.54
@@ -197,6 +282,9 @@ local function inputBox(p,name,placeholder,x,y,w,h)
 end
 
 function Window:_dismiss()
+	self.ManagerKey=nil
+	self.PaletteInput=nil
+	self.PaletteKey=nil
 	if self.Drag and self.Drag.Finish then self.Drag.Finish() end
 	if self.Open and self.Open.Chevron then move(self,self.Open.Chevron,.15,{Rotation=0}) end
 	if self.Retiring then self.Retiring:Destroy() self.Retiring=nil end

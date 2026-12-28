@@ -1,5 +1,5 @@
 -- Compatibility adapters share the same objects and state as the compact API.
-Veltara.Version="2.8.0"
+Veltara.Version="3.0.0"
 Window.AddPage=Window.CreatePage
 Page.AddTab=Page.CreateTab
 Tab.AddSection=Tab.CreateSection

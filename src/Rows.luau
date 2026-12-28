@@ -13,7 +13,7 @@ local function row(win,p,c,y,w)
 	local x=12
 	local title=o.Title or ""
 	local a=win.Accent
-	local h=if Input.TouchEnabled then 44 else 39
+	local h=math.max(if Input.TouchEnabled then 44 else 0,win.RowHeight or 34)
 	if k=="Badge" or k=="Progress" or k=="Segmented" then return extraRow(win,p,c,y,w) end
 	local function describe(height,text)
 		if not text or text=="" then return height end
@@ -28,6 +28,9 @@ local function row(win,p,c,y,w)
 		label(p,"Locked",x+w-54,y,54,n,dim,12,true,true)
 		return describe(n,o.LockReason or o.Description)
 	end
+	if k=="Slider" or k=="RangeSlider" then return sliderRow(win,p,c,y,w) end
+	if k=="Checkbox" or k=="RadioGroup" or k=="NumberStepper" or k=="CopyButton" or k=="Accordion" then return inputRow(win,p,c,y,w) end
+	if k=="DataTable" or k=="Status" or k=="Sparkline" or k=="Alert" or k=="EmptyState" or k=="Timeline" or k=="Spinner" then return dataRow(win,p,c,y,w) end
 	if k=="Divider" then box(p,x,y+6,w,1,line) return 13 end
 	if k=="Image" then
 		picture(p,o.Image,x,y+4,w,o.Height or 86)
@@ -70,7 +73,7 @@ local function row(win,p,c,y,w)
 	if k=="Toggle" then
 		local offset=if bindable then 61 else 0
 		if bindable then
-			local key=chip(p,if win.Binding==c then "…" elseif c.Key then c.Key.Name else "Bind",cx,cy+2,53,26,win.Binding==c,a,function()
+			local key=chip(p,if win.Binding==c then "…" elseif c.Key then win:GetBindingLabel(c) else "Bind",cx,cy+2,53,26,win.Binding==c,a,function()
 				win.Binding=if win.Binding==c then nil else c
 				win:_queue()
 			end)
@@ -117,83 +120,6 @@ local function row(win,p,c,y,w)
 		end
 		paint(false)
 		c.Paint=function() paint(true) end
-	elseif k=="Slider" then
-		local out=make("TextBox",p,{Name="SliderValue",Text="",ClearTextOnFocus=false,BackgroundTransparency=1,
-			TextColor3=ink,Font=Enum.Font.GothamMedium,TextSize=13,ClipsDescendants=true,
-			TextXAlignment=Enum.TextXAlignment.Right})
-		place(out,cx,cy,cw,inputH)
-		make("UICorner",out,{CornerRadius=UDim.new(0,5)})
-		focusRing(win,out,out)
-		local function display(v)
-			if not out:IsFocused() then out.Text=string.format("%.7g",v)..(o.Suffix or "") end
-		end
-		out.Focused:Connect(function()
-			out.TextXAlignment=Enum.TextXAlignment.Center
-			out.Text=string.format("%.10g",c.Value)
-			out.CursorPosition=#out.Text+1
-			out.SelectionStart=1
-		end)
-		out.FocusLost:Connect(function()
-			if not out.Parent then return end
-			out.TextXAlignment=Enum.TextXAlignment.Right
-			if finiteNumber(out.Text) then c:Set(tonumber(out.Text)) end
-			display(c.Value)
-		end)
-		local hitH=if Input.TouchEnabled then 40 else 26
-		local hit=box(p,x,y+hh-3,w,hitH,nil,nil,function() end)
-		local rail=box(hit,7,hitH/2-2,w-14,4,line,2)
-		local fill=box(rail,0,0,0,4,a,2)
-		local knob=box(fill,0,0,14,14,a,10)
-		knob.AnchorPoint=Vector2.new(.5,.5)
-		knob.Position=UDim2.fromScale(1,.5)
-		local dot=box(knob,0,0,4,4,bg,2)
-		dot.AnchorPoint=Vector2.new(.5,.5)
-		dot.Position=UDim2.fromScale(.5,.5)
-		local over,held=false,false
-		local function resize()
-			local size=if held then 20 elseif over then 17 else 14
-			move(win,knob,if held then .08 else .14,{Size=px(size,size)})
-		end
-		hit.MouseEnter:Connect(function() if Input.MouseEnabled and not held then over=true resize() end end)
-		hit.MouseLeave:Connect(function() over=false resize() end)
-		local first=true
-		local span=o.Max-o.Min
-		local animating=false
-		-- Let the fill be the single clock for both the thumb and its numeric readout.
-		fill:GetPropertyChangedSignal("Size"):Connect(function()
-			if not animating or not out.Parent then return end
-			local v=o.Min+math.round(fill.Size.X.Scale*span/o.Step)*o.Step
-			display(math.clamp(v,o.Min,o.Max))
-		end)
-		c.Paint=function()
-			local f=math.clamp((c.Value-o.Min)/span,0,1)
-			animating=not (first or held or win.ReduceMotion)
-			first=false
-			if not animating then display(c.Value) end
-			move(win,fill,if animating then .15 else 0,{Size=UDim2.new(f,0,0,4)},0,function()
-				animating=false
-				if out.Parent then display(c.Value) end
-			end)
-		end
-		c.Paint()
-		local function slide(pos)
-			local f=math.clamp((pos.X-rail.AbsolutePosition.X)/math.max(1,rail.AbsoluteSize.X),0,1)
-			c:Set(o.Min+span*f)
-		end
-		hit.InputBegan:Connect(function(i)
-			if pointer(i) then
-				held=true
-				if i.UserInputType==Enum.UserInputType.Touch then over=false end
-				resize()
-				slide(i.Position)
-				if animating then c.Paint() end
-			end
-		end)
-		win:_drag(hit,slide,function()
-			held=false
-			if knob.Parent then resize() end
-		end)
-		total+=hitH-3
 	elseif k=="Textbox" then
 		local field=make("TextBox",p,{Text=c.Value,PlaceholderText=o.Placeholder or "",ClearTextOnFocus=false,
 			TextSize=12,Font=Enum.Font.Gotham,TextColor3=ink,PlaceholderColor3=dim,BackgroundColor3=bg,BorderSizePixel=0,ClipsDescendants=true})
@@ -217,7 +143,7 @@ local function row(win,p,c,y,w)
 			field.Text=c.Value
 		end)
 	elseif k=="Keybind" then
-		chip(p,if win.Binding==c then "Press key" else c.Value.Name,cx,cy,cw,inputH,win.Binding==c,a,function()
+		chip(p,if win.Binding==c then "Press key" else win:GetBindingLabel(c),cx,cy,cw,inputH,win.Binding==c,a,function()
 			win.Binding=if win.Binding==c then nil else c
 			win:_queue()
 		end)
@@ -235,7 +161,13 @@ local function row(win,p,c,y,w)
 			icon(arrow,"Down",0,0,18,18,dim)
 			c.Chevron=arrow
 			c.Paint=function()
-				local value=if k=="MultiDropdown" then table.concat(c.Value,", ") elseif c.Value==nil then "" else tostring(c.Value)
+				local function titleOf(v) return if o.ItemMeta[v] then o.ItemMeta[v].Title else tostring(v) end
+				local value=""
+				if k=="MultiDropdown" then
+					local names={}
+					for i,v in c.Value do names[i]=titleOf(v) end
+					value=table.concat(names,", ")
+				elseif c.Value~=nil then value=titleOf(c.Value) end
 				text.Text=if value=="" then "Select…" else value
 				text.TextColor3=if value=="" then dim else ink
 			end

@@ -14,6 +14,7 @@ local function drawSection(win,parent,section,x,w,col)
 	local card=box(parent,x,0,w,1,if flat then nil elseif style=="Subtle" then bg:Lerp(panel,.55) else panel,10)
 	card.Name=o.Title
 	section.Card=card
+	card.Visible=not section.Hidden
 	card.ClipsDescendants=true
 	if style=="Default" then outline(card,line).Transparency=.28 end
 	local h=math.max(44,measure(o.Title,w-65,15)+14)
@@ -30,6 +31,7 @@ local function drawSection(win,parent,section,x,w,col)
 		local slot=box(card,0,h,w,0,nil)
 		slot.ClipsDescendants=true
 		c.Slot=slot
+		attachContext(win,slot,c)
 		if c.Options.Tooltip then tooltip(win,slot,c.Options.Tooltip) end
 		local item={Slot=slot}
 		local function render()
@@ -38,7 +40,27 @@ local function drawSection(win,parent,section,x,w,col)
 			c.Chevron=nil
 			slot:ClearAllChildren()
 			slot.Visible=not c.Hidden
-			item.Height=row(win,slot,c,0,w-24)
+			local pad=if win.Density=="Spacious" then 18 elseif win.Density=="Comfortable" then 14 else 12
+			local content=slot
+			if pad~=12 then content=box(slot,pad-12,0,w-2*(pad-12),0,nil) end
+			item.Height=row(win,content,c,0,w-2*pad)
+			if content~=slot then content.Size=px(w-2*(pad-12),item.Height) end
+			if not c.Hidden then
+				local frozen=c.Disabled or c.Loading
+				slot.Interactable=not frozen
+				if frozen then
+					local mask=box(slot,0,0,w,item.Height,panel,6)
+					mask.BackgroundTransparency=.42
+					mask.ZIndex=4
+					if c.Loading then spinner(win,mask,w/2-9,math.max(0,(item.Height-18)/2),18) end
+				end
+				if c.Error and c.Error~="" then
+					local msg=tostring(c.Error)
+					local eh=measure(msg,w-24,12)
+					label(slot,msg,12,item.Height,w-24,eh,if bg.R>.5 then rgb(157,26,52) else rgb(255,142,156),12,false,false,true)
+					item.Height+=eh+4
+				end
+			end
 			if not c.Paint then c.Paint=c.RefreshRow end
 		end
 		c.RefreshRow=function()
@@ -65,7 +87,7 @@ local function drawSection(win,parent,section,x,w,col)
 		update(card,{Position=px(x,y),Size=px(w,height)})
 		return height
 	end
-	return {Layout=layout,Column=col}
+	return {Layout=layout,Column=col,Section=section}
 end
 
 local function sections(win,tab,l,base)
@@ -82,14 +104,16 @@ local function sections(win,tab,l,base)
 	end
 	local function reflow(instant)
 		local heights={base,base}
+		local gap=if win.Density=="Spacious" then 16 elseif win.Density=="Comfortable" then 12 else 8
 		local t=if instant then 0 else .21
 		for _,card in cards do
+			if card.Section.Hidden then continue end
 			local col=card.Column
 			if col==0 then
 				local y=math.max(heights[1],heights[2])
-				local bottom=y+card.Layout(y,t)+12
+				local bottom=y+card.Layout(y,t)+gap
 				heights[1],heights[2]=bottom,bottom
-			else heights[col]+=card.Layout(heights[col],t)+12 end
+			else heights[col]+=card.Layout(heights[col],t)+gap end
 		end
 		local height=math.max(heights[1],heights[2])
 		move(win,win.Scroll,t,{CanvasSize=px(0,height),Position=px(l.Side+l.Pad,l.Top)})

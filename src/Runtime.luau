@@ -4,11 +4,20 @@ function Veltara:CreateWindow(options)
 	options.Subtitle=options.Subtitle or options.SubTitle
 	options.ConfigId=options.ConfigId or options.Title or "VeltaraUI"
 	if options.Loading==nil then options.Loading=options.LoadingEnabled or options.Splash end
-	if type(options.ToggleKey)=="string" then options.ToggleKey=Enum.KeyCode[options.ToggleKey] end
+	local modifiers=""
+	if type(options.ToggleKey)=="string" then options.ToggleKey,modifiers=Veltara.ParseBinding(options.ToggleKey) end
 	local self=setmetatable({Options=options,Children={},Connections={},RenderConnections={},Shortcuts={},Accent=options.Accent or blue,
 		GemSize=options.GemSize or "Small",ReduceMotion=options.ReduceMotion or false},Window)
 	assert(sizes[self.GemSize],"Invalid GemSize")
 	self.Window=self
+	self.Modifiers=modifiers
+	self.Flags={}
+	self.UndoStack={}
+	self.MinimizeMode=options.MinimizeMode or "Gem"
+	self.SliderStyle=options.SliderStyle or "Classic"
+	self.CornerStyle=options.CornerStyle or "Soft"
+	self.Density=options.Density or "Compact"
+	self.RowHeight=({Compact=34,Comfortable=40,Spacious=48})[self.Density] or 34
 	self.Font=if fonts[options.Font] then options.Font else "Gotham"
 	self.UIScale=math.clamp(options.UIScale or options.Scale or 1,.75,1.4)
 	self.AnimationSpeed=math.clamp(options.AnimationSpeed or 1,.5,2)
@@ -83,47 +92,13 @@ function Veltara:CreateWindow(options)
 		end
 	end)
 	connect(Input.InputEnded,function(i)
-		if i.UserInputType==Enum.UserInputType.Keyboard then
-			for _,c in self.Shortcuts do if c.Kind=="Keybind" and c.Value==i.KeyCode then c:_press(false) end end
-		end
 		local d=self.Drag
 		if d and i==d.Input then
 			self.Drag=nil
 			if d.Finish then d.Finish() end
 		end
 	end)
-	if Input.WindowFocusReleased then
-		connect(Input.WindowFocusReleased,function()
-			for _,c in self.Shortcuts do if c.Kind=="Keybind" and c.Options.Mode=="Hold" then c:_press(false) end end
-		end)
-	end
-	connect(Input.InputBegan,function(i,processed)
-		if i.UserInputType~=Enum.UserInputType.Keyboard or self.Restoring then return end
-		if Input:GetFocusedTextBox() and i.KeyCode~=Enum.KeyCode.Escape then return end
-		if self.Floating then
-			if i.KeyCode==Enum.KeyCode.Escape then self:_dismiss() end
-			return
-		end
-		if self.Binding then
-			local c=self.Binding
-			self.Binding=nil
-			if i.KeyCode~=Enum.KeyCode.Escape and i.KeyCode~=options.ToggleKey then
-				if c==self then
-					if not self:SetToggleKey(if i.KeyCode==Enum.KeyCode.Backspace then nil else i.KeyCode) then self:Notify({Type="Warning",Title="Key already in use"}) end
-				elseif c.Kind=="Toggle" then
-					c:SetKeybind(if i.KeyCode==Enum.KeyCode.Backspace then nil else i.KeyCode)
-				else c:Set(i.KeyCode) end
-			end
-			self:_queue()
-		elseif not processed then
-			if not self.Minimized and i.KeyCode==Enum.KeyCode.K and (Input:IsKeyDown(Enum.KeyCode.LeftControl) or Input:IsKeyDown(Enum.KeyCode.RightControl)) then self:OpenSearch() return end
-			if i.KeyCode==options.ToggleKey then self:Minimize(not self.Minimized) return end
-			for _,c in self.Shortcuts do
-				if c.Kind=="Toggle" and c.Key==i.KeyCode then c:Toggle() end
-				if c.Kind=="Keybind" and c.Value==i.KeyCode then c:_press(true) end
-			end
-		end
-	end)
+	self:_bindInput(connect)
 	connect(self.Root:GetPropertyChangedSignal("AbsoluteSize"),function()
 		if self.Drag and self.Drag.Finish then self.Drag.Finish() end
 		self.Pos=nil
@@ -144,6 +119,7 @@ function Veltara:CreateWindow(options)
 	task.defer(function()
 		if not self.Dead then self:_startConfig() end
 	end)
+	if options.AnimationPreset then self:SetAnimationPreset(options.AnimationPreset) end
 	self:_queue()
 	return self
 end

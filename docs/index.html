@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>VeltaraUI 3 · Referensi Luau</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}html{--ink:#f1f4fa;--muted:#aab5c6;--accent:#60b4ff;--line:#2b303b;background:#101116;color:var(--ink);font:15px/1.57 "Segoe UI",system-ui,sans-serif;scroll-padding-top:22px;accent-color:var(--accent);scrollbar-color:#414b5d #101116}
+body{margin:auto;display:grid;grid-template-columns:252px minmax(0,1fr);max-width:1270px}button,input{font:inherit;color:inherit}button,a{touch-action:manipulation;transition:background-color .12s,color .12s}button{cursor:pointer;background:transparent;border:0;border-radius:5px;padding:7px 11px;font-size:13px;font-weight:600}a{color:var(--accent);text-underline-offset:4px}button:active{background:#303b4b}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}::selection{background:#26578a;color:white}
+aside{height:100vh;position:sticky;top:0;padding:26px 20px;overflow:auto;background:#13151b;border-inline:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px;color:white;text-decoration:none;font-size:19px;font-weight:680;margin:0 4px 25px;letter-spacing:-.4px}
+.brand small{color:var(--accent);font-size:12px;font-weight:500;letter-spacing:0}
+#search{width:100%;padding:9px 12px;background:#20242e;border:1px solid #333b49;border-radius:7px;font-size:14px}#search::placeholder{color:var(--muted)}
+nav{display:grid;gap:3px;margin-top:20px}nav a{display:flex;align-items:center;gap:12px;color:var(--muted);text-decoration:none;white-space:nowrap;border-radius:6px;padding:8px 10px;font-size:14px}
+nav span{font:12px Consolas,monospace;color:#8fa1b9}nav [aria-current]{color:white;background:#1f2d3e}nav [aria-current] span{color:var(--accent)}
+main{padding:30px clamp(18px,5vw,75px) 90px;min-width:0}header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);padding-bottom:17px;border-bottom:1px solid var(--line)}
+h1,h2,h3{line-height:1.2;letter-spacing:-.03em;text-wrap:balance}h1{font-size:clamp(29px,4vw,43px);margin:28px 0 10px}h2{font-size:25px;margin:0 0 12px}h3{font-size:18px;letter-spacing:-.015em;margin:23px 0 6px}
+p{max-width:76ch;color:var(--muted);margin:7px 0 16px}p code{color:#d2e5fb}section{border-top:1px solid var(--line);padding:32px 0}section:first-of-type{border:none;padding-top:8px}
+pre,code,output{font:14px/1.58 Consolas,"SFMono-Regular",monospace}pre{position:relative;overflow:auto;color:#d3e7fb;background:#111720;padding:16px 19px;margin:0;border-radius:0 0 9px 9px;tab-size:2}pre b{color:#7cc6ff;font-weight:500}pre i{color:#a2dbc9;font-style:normal}pre em{color:#9daab9;font-style:normal}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:39px;padding:3px 8px 3px 18px;background:#1a212c;color:var(--muted);border-radius:9px 9px 0 0;font-size:12px;letter-spacing:.02em}
+.bar button{color:var(--ink)}.sample{min-width:0;margin:14px 0 6px}.preview{background:#191c24;padding:18px 22px;border-radius:10px;margin-top:18px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--line)}.tabs button{color:var(--muted);border-radius:4px}.tabs [aria-pressed=true]{background:#233950;color:#98d1ff}
+.line{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:15px;font-size:14px}.line button{color:var(--muted)}output{font-variant-numeric:tabular-nums;color:#96d1ff}
+#rail{position:relative;margin-inline:10px;height:48px;touch-action:pan-y;cursor:pointer;--a:0%;--b:68%;--thick:4px;--width:14px;--height:14px}
+#rail[data-style=Fill]{--thick:12px;--width:5px;--height:18px}#rail[data-style=Ticks]{--thick:2px;--width:10px}#rail[data-style=Minimal]{--thick:2px;--width:3px;--height:12px}
+.track,.fill{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);height:var(--thick);border-radius:8px;background:#424957}.fill{left:var(--a);right:calc(100% - var(--b));background:var(--accent)}
+#rail[data-style=Ticks] .track:before{content:"";position:absolute;inset:-4px -1px;background:repeating-linear-gradient(to right,#93a4bc 0 2px,transparent 2px 10%)}
+#rail[data-style=Center] .track:before{content:"";position:absolute;inset:-6px auto -6px 50%;width:2px;background:#d7eafa}
+.knob{position:absolute;top:50%;left:0;width:var(--width);height:var(--height);transform:translate(-50%,-50%);background:var(--accent);border-radius:2px;box-shadow:0 0 0 2px #191c24}
+#rail:is([data-style=Classic],[data-style=Center],[data-style=Range]) .knob{background:#101116;border:5px solid var(--accent);border-radius:50%}
+#rail[data-style=Fill] .knob{background:white}#rail input{opacity:0;pointer-events:none;position:absolute;inset:0;margin:0;width:100%;height:100%}input:focus-visible+.knob{outline:2px solid white;outline-offset:4px}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}.stage{min-height:125px;display:grid;place-items:center;background:radial-gradient(#374354 1px,transparent 1px) 0 0/16px 16px;margin:-6px auto 12px}
+.widget{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 13px;min-width:158px;height:44px;border-radius:11px;background:#13151b;border:1px solid #415165;box-shadow:0 7px 18px #0004;font-size:13px;font-weight:650}.widget span{color:var(--accent);font-size:12px;font-variant-numeric:tabular-nums}
+#zoom{width:100%;margin:8px 0}.note{font-size:13px;color:var(--muted)}
+@media(hover:hover) and (pointer:fine){button:hover,nav a:hover,.tabs button:hover{background:#2a3646;color:white}}
+@media(max-width:760px){body{display:block}aside{position:static;height:auto;padding:16px;border:0;border-bottom:1px solid var(--line)}.brand{margin:0 0 13px}nav{display:flex;overflow:auto;margin-top:10px}nav span{display:none}main{padding-top:15px}.tabs button,nav a,button{min-height:40px}.preview{padding:13px}pre{font-size:13px}header{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<aside>
+<a class="brand" href="#top"><svg width="30" height="28" viewBox="0 0 32 30" aria-hidden="true"><path fill="white" d="M0 3h7l8 14-3.6 6z"/><path fill="#60b4ff" d="M25 3h7L16 30l-3.5-6z"/><path fill="#188cda" d="m32 3-16 27-1-3z"/><path fill="white" d="m15.7 0 1.5 4 3.7 1.3-3.7 1.3-1.5 4-1.4-4-3.8-1.3L14.3 4z"/></svg>VeltaraUI <small>v3.0</small></a>
+<input id="search" type="search" placeholder="Cari metode atau fitur…" aria-label="Cari metode atau fitur">
+<nav aria-label="Bab"></nav>
+</aside>
+<main id="top">
+<header><span>Prism Blue / Referensi Luau</span><a href="../README.md">README</a></header>
+<h1>VeltaraUI untuk Roblox</h1>
+<p>Coba kontrol, lalu salin kode Luau yang mengikuti pilihanmu. Mulai dari <a href="#mulai">pemasangan di Studio</a> untuk membuat <code>window</code> dan <code>section</code> yang dipakai di contoh.</p>
+<div id="status" class="note" role="status"></div>
+<div id="chapters"></div>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const articles=[];
+const setup=`local ui = require(game:GetService("ReplicatedStorage"):WaitForChild("VeltaraUI"))
+local window = ui:CreateWindow({
+    Title = "Veltara", ConfigId = "VeltaraHub",
+    Theme = "Prism", GemSize = "Small",
+})
+local page = window:CreatePage({Title = "Display", Icon = "Display"})
+local tab = page:CreateTab({Title = "HUD"})
+local section = tab:CreateSection({Title = "Tampilan", Column = 1})
+local right = tab:CreateSection({Title = "Pratinjau", Column = 2})`;
+function sample(parent,source,label="Luau"){
+ const el=document.createElement("div");el.className="sample";
+ el.innerHTML='<div class="bar"><span></span><button type="button">Salin kode</button></div><pre tabindex="0"></pre>';
+ el.querySelector("span").textContent=label;
+ const btn=el.querySelector("button"),code=el.querySelector("pre");
+ let raw="",timer;
+ function update(text){
+  raw=text;
+  code.innerHTML=text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/(--[^\n]*|"[^"\n]*"|\b(?:local|function|return|end|true|false|if|then|nil)\b)/g,m=>m[0]=='-'?'<em>'+m+'</em>':m[0]=='"'?'<i>'+m+'</i>':'<b>'+m+'</b>');
+ }
+ btn.onclick=async()=>{
+  let copied=false;
+  try{await navigator.clipboard.writeText(raw);copied=true}catch{
+   const r=document.createRange();r.selectNodeContents(code);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+   try{copied=document.execCommand("copy")}catch{}
+   if(copied)sel.removeAllRanges();
+  }
+  btn.textContent=copied?"Tersalin":"Salin teks terpilih";
+  clearTimeout(timer);timer=setTimeout(()=>btn.textContent="Salin kode",2200);
+ };
+ update(source);parent.append(el);return update;
+}
+function chapter(id,title,desc,words=""){
+ const el=document.createElement("section");el.id=id;
+ el.innerHTML='<h2>'+title+'</h2><p>'+desc+'</p>';
+ const link=document.createElement("a");link.href="#"+id;link.innerHTML='<span>'+String(articles.length+1).padStart(2,"0")+'</span>'+title;
+ $("nav").append(link);$("#chapters").append(el);articles.push({el,link,words});return el;
+}
+function entry(parent,title,desc,src){
+ const box=document.createElement("article");
+ box.innerHTML="<h3>"+title+"</h3><p>"+desc+"</p>";
+ parent.append(box);sample(box,src);
+}
+const slider=chapter("slider","Slider","Pilih gaya, seret pegangan atau gunakan Tab dan tombol panah. Pilih Range untuk dua batas sekaligus.","CreateRangeSlider SetSliderStyle CreateSlider Classic Center Fill Minimal Range Ticks");
+slider.insertAdjacentHTML("beforeend",`<div class="preview">
+<div class="tabs" role="group" aria-label="Gaya slider"></div>
+<div class="line"><strong id="kind"></strong><output id="current"></output></div>
+<div id="rail"><div class="track"></div><div class="fill"></div>
+<input id="low" aria-label="Nilai bawah" type="range"><div class="knob"></div>
+<input id="high" aria-label="Nilai atas" type="range"><div class="knob"></div></div>
+<div class="scale"><span id="min"></span><span id="max"></span></div>
+<div class="line"><span class="note" id="hint"></span><button id="reset">Reset</button></div>
+</div>`);
+const showSlider=sample(slider,"","Luau · mengikuti pratinjau");
+const rail=$("#rail"),low=$("#low"),high=$("#high"),tabs=$(".tabs");
+const styles={
+ Classic:[0,100,1,65,"Volume","Penggeser standar dengan pegangan bulat."],
+ Fill:[0,100,1,72,"Intensitas","Jalur tebal memperjelas proporsi."],
+ Ticks:[0,10,1,6,"Tingkat","Gunakan langkah tetap untuk pilihan diskret."],
+ Center:[-50,50,1,15,"Offset","Isian bermula dari nol atau titik tengah."],
+ Minimal:[0,100,1,45,"Transparansi","Garis tipis untuk panel yang padat."],
+ Range:[0,100,1,25,"Rentang","Pilih batas bawah dan atas.",75]
+};
+let mode,drag=null;const values={};
+function draw(){
+ const [min,max,step,initial,name,hint]=styles[mode],dual=mode==="Range";
+ const a=+low.value,b=+high.value;
+ values[mode]=[a,b];
+ const pos=v=>(v-min)/(max-min)*100;
+ const start=dual?a:mode==="Center"?0:min,stop=dual?b:a;
+ rail.style.setProperty("--a",pos(Math.min(start,stop))+"%");
+ rail.style.setProperty("--b",pos(Math.max(start,stop))+"%");
+ for(const field of [low,high])field.nextElementSibling.style.left=pos(+field.value)+"%";
+ $("#current").textContent=dual?a+" – "+b:a;
+ const def=dual?"{"+a+", "+b+"}":a;
+ showSlider(`local slider = section:Create${dual?"Range":""}Slider({
+    Title = "${name}", ${dual?'Flag = "range"':'Style = "' + mode + '"'},
+    Min = ${min}, Max = ${max}, Step = ${step}, Default = ${def},
+    Callback = function(value)
+        print(${dual?"value[1], value[2]":"value"})
+    end,
+})`);
+}
+function switchTo(next){
+ mode=next;rail.dataset.style=mode;
+ const [min,max,step,initial,name,hint,end]=styles[mode];
+ const v=values[mode]||[initial,end??max];
+ for(const [i,field] of [low,high].entries()){
+  field.min=min;field.max=max;field.step=step;field.value=v[i];
+  field.hidden=field.nextElementSibling.hidden=i===1&&mode!=="Range";
+ }
+ low.setAttribute("aria-label",mode==="Range"?"Nilai bawah":name);
+ for(const button of tabs.children)button.setAttribute("aria-pressed",button.textContent===mode);
+ $("#kind").textContent=name;$("#min").textContent=min;$("#max").textContent=max;$("#hint").textContent=hint;draw();
+}
+for(const key in styles){
+ const b=document.createElement("button");b.textContent=key;b.onclick=()=>switchTo(key);tabs.append(b);
+}
+function adjust(field){
+ if(mode==="Range"&&+low.value>+high.value)field.value=field===low?high.value:low.value;
+ draw();
+}
+function position(e){
+ const r=rail.getBoundingClientRect();
+ return +low.min+(+low.max-low.min)*(e.clientX-r.left)/r.width;
+}
+rail.onpointerdown=e=>{
+ if(e.button!==0)return;
+ const x=position(e);
+ drag=mode==="Range"&&x>(+low.value + +high.value)/2?high:low;
+ rail.setPointerCapture(e.pointerId);drag.focus({preventScroll:true});drag.value=x;adjust(drag);
+};
+rail.onpointermove=e=>{if(drag&&rail.hasPointerCapture(e.pointerId)){drag.value=position(e);adjust(drag)}};
+rail.onlostpointercapture=()=>drag=null;
+for(const input of [low,high])input.oninput=()=>adjust(input);
+$("#reset").onclick=()=>{delete values[mode];switchTo(mode)};
+switchTo("Classic");
+const start=chapter("mulai","Pemasangan","Masukkan dist/VeltaraUI.rbxm ke ReplicatedStorage. Tempel kode ini di LocalScript dalam StarterPlayerScripts. Tambahkan contoh lain di bawahnya, lalu tekan Play.");
+sample(start,setup,"Luau · LocalScript");
+entry(start,"Tema dan kepadatan","Pilihan kepadatan mencakup Compact, Comfortable dan Spacious. Pilih sudut Sharp, Soft atau Rounded. Preset gerak tersedia dalam Instant, Snappy, Smooth dan Relaxed.",`window:SetTheme("Prism")
+window:SetAccent(Color3.fromRGB(96, 180, 255))
+window:SetDensity("Compact")
+window:SetCornerStyle("Soft")
+window:SetAnimationPreset("Smooth")
+window:SetSliderStyle("Classic")
+window:SetScale(1)
+page:SetBadge("Baru")`);
+const widget=chapter("widget","Widget FPS","Seret skala untuk mencoba ukuran. Nilai 60 FPS di sini adalah ilustrasi. Di Roblox, widget mengukur FPS secara langsung. Pilih Gem, Bar, Logo atau Widget sebagai tampilan minimize.");
+widget.insertAdjacentHTML("beforeend",`<div class="preview"><div class="stage"><div class="widget"><strong>Veltara</strong><span>60 FPS</span></div></div><div class="line"><label for="zoom">Skala widget</label><output id="size"></output></div><input id="zoom" type="range" min="75" max="150" value="100" step="5"></div>`);
+const showWidget=sample(widget,"","Luau · pengganti CreateWindow");
+$("#zoom").oninput=()=>{
+ const v=+$("#zoom").value;
+ $(".widget").style.transform="scale("+Math.min(v/100,$(".stage").clientWidth/158)+")";
+ $("#size").textContent=v+"%";
+ showWidget(`local window = ui:CreateWindow({
+    Title = "Veltara", MinimizeMode = "Widget",
+    WidgetScale = ${(v/100).toFixed(2)}, WidgetTransparency = 0.06,
+    WidgetAutoHide = false, GemSnap = true,
+    RememberGemPosition = true,
+})
+-- Untuk jendela yang sudah ada
+window:SetMinimizeMode("Widget")
+window:Minimize()`);
+};
+$("#zoom").oninput();window.addEventListener("resize",$("#zoom").oninput);
+const controls=chapter("kontrol","Kontrol","Setiap contoh menggunakan section dari langkah pemasangan. Gunakan Flag unik agar nilai tetap bisa ditemukan setelah judul berubah.");
+entry(controls,"Pilihan dan angka","Nilai RadioGroup berupa satu pilihan. Checkbox mengembalikan boolean. NumberStepper mengikuti batas dan langkah angka.",`local enabled = section:CreateCheckbox({
+    Title = "Tampilkan HUD", Flag = "hud", Default = true,
+})
+section:CreateRadioGroup({
+    Title = "Posisi", Items = {"Kiri", "Kanan"}, Default = "Kiri",
+})
+section:CreateNumberStepper({
+    Title = "Ukuran", Min = 10, Max = 30, Step = 2, Default = 16,
+})
+section:CreateCopyButton({Title = "Salin kode", Text = "PRISM"})
+section:CreateAccordion({
+    Title = "Petunjuk", Content = {"Pilih posisi", "Atur ukuran"},
+})`);
+entry(controls,"Smart dropdown","Kelompokkan opsi dengan Group. Value adalah nilai yang disimpan. Select All, Clear dan Invert bekerja pada pilihan aktif yang sesuai pencarian.",`local items = section:CreateMultiDropdown({
+    Title = "Lapisan", SelectedFirst = true, MaxSelection = 2,
+    Searchable = true, MaxVisible = 5, BulkActions = true,
+    Items = {
+        {Value = "map", Title = "Peta", Group = "HUD", Icon = "Layers"},
+        {Value = "fps", Title = "FPS", Group = "Statistik"},
+        {Value = "ping", Title = "Ping", Group = "Statistik", Disabled = true},
+    },
+    Callback = function(values) print(table.concat(values, ", ")) end,
+})
+-- items:Refresh({"Baru", "Lainnya"}, true)`);
+entry(controls,"Warna dan teks","Pilih warna HSV, HEX atau RGB. Alpha bergerak dari 0 hingga 1. Isi textbox hanya masuk ke profil bila Save diaktifkan.",`section:CreateColorPicker({
+    Title = "Warna", AllowAlpha = true, Alpha = 0.8,
+    Callback = function(color, alpha) print(color, alpha) end,
+})
+section:CreateTextbox({Title = "Jumlah", Numeric = true, Finished = true})
+section:CreateSegmented({Title = "Mode", Items = {"Siang", "Malam"}})`);
+const data=chapter("data","Data dan status","Gunakan Set untuk memperbarui data yang tampil. Angka berikut adalah contoh lokal.");
+entry(data,"Tabel, grafik dan riwayat","Baris tabel mengikuti urutan Columns. Sparkline menerima deret angka. Timeline menerima daftar kejadian.",`section:CreateDataTable({
+    Title = "Statistik", Columns = {"Metrik", "Nilai"},
+    Rows = {{"FPS", "60"}, {"Ping", "32 ms"}},
+})
+local trend = section:CreateSparkline({Title = "FPS", Values = {59, 61, 56, 60}})
+trend:Set({61, 56, 60, 63})
+section:CreateTimeline({
+    Title = "Aktivitas",
+    Items = {{Title = "Profil dimuat", Description = "Utama", Time = "13.05"}},
+})`);
+entry(data,"Informasi dan respons","Pilih satu status yang sesuai keadaan aplikasi.",`right:CreateStatus({Title = "Koneksi", Text = "Aktif"})
+right:CreateProgress({Title = "Sinkronisasi", Default = 75})
+right:CreateSpinner({Title = "Memuat"})
+right:CreateAlert({Title = "Jaringan", Type = "Warning", Description = "Periksa koneksi."})
+right:CreateEmptyState({Title = "Belum ada entri", Description = "Buat profil pertama."})
+right:CreateButton({Title = "Uji notifikasi", Callback = function()
+    window:Notify({Type = "Success", Title = "Tersimpan", Duration = 3})
+end})`);
+const commands=chapter("perintah","Perintah dan tombol","Buka palet dengan Ctrl + K. Ketik sebagian nama, pilih hasil menggunakan panah dan Enter. Klik kanan atau tekan lama pada kontrol untuk membuka menu konteks.");
+sample(commands,`local hud = section:CreateToggle({Title = "HUD", Keybind = "Ctrl+G"})
+section:CreateButton({Title = "Cari", Callback = function()
+    window:OpenPalette()
+end})
+section:CreateButton({Title = "Pintasan", Callback = function()
+    window:OpenKeybinds()
+end})
+section:CreateKeybind({
+    Title = "Tahan untuk melihat", Default = Enum.KeyCode.H, Mode = "Hold",
+    Callback = function(active) print(active) end,
+})
+-- Pilihan mode lainnya adalah Toggle dan Always.
+-- window:SetBinding(hud, "Alt+G")
+-- window:SetBinding(hud, "MouseButton3")
+-- window:SetBinding(hud, nil)
+-- window:GetBindingLabel(hud)
+-- window:GetBindingConflicts()
+-- window:ResetBindings()
+-- window:SetKeybindList(true)`);
+const configs=chapter("profil","Profil dan pemulihan","Buka Gear → Configs saat penyimpanan siap. Tanpa backend, profil hanya bertahan selama sesi. Untuk game milikmu, pasang VeltaraPreferences.rbxm di ServerScriptService dan daftarkan ConfigId yang cocok. Runtime dengan dukungan file dapat menyimpan secara lokal.");
+entry(configs,"Simpan dan pilih profil","Gunakan nama berbeda sebelum menyimpan jika ingin mempertahankan profil yang ada. SetAutoLoad(nil) kembali ke keadaan aktif terakhir.",`section:CreateButton({Title = "Kelola profil", Callback = function()
+    window:OpenConfigs()
+end})
+section:CreateButton({Title = "Simpan Utama", Callback = function()
+    local ok, err = window:SaveConfig("Utama")
+    if not ok then warn(err) return end
+    print(window:SetAutoLoad("Utama"))
+    print(window:GetConfigStatus())
+end})`);
+entry(configs,"Perbandingan dan versi","Panggil setelah profil Utama dan Salinan tersedia. Hasil riwayat diurutkan dari yang terbaru. RestoreVersion memuat lalu menyimpan versi pilihan. Parameter true memuat nilai tanpa callback.",`section:CreateButton({Title = "Periksa riwayat", Callback = function()
+    print(window:ListConfigs(), window:GetAutoLoad())
+    print(window:GetConfigInfo("Utama"))
+    print(window:GetConfigHistory("Utama"))
+    print(window:CompareConfigs("Utama", "Salinan"))
+end})
+-- window:DuplicateConfig("Utama", "Salinan")
+-- window:RenameConfig("Salinan", "Kedua")
+-- window:LoadConfig("Utama", true)
+-- window:RestoreVersion("Utama", 1, true)
+-- window:BackupConfig("Utama")
+-- window:RestoreBackup("Utama", true)
+-- window:RecoverConfig(true)
+-- window:DeleteConfig("Kedua")
+-- window:SetAutoSave(false)
+-- window:GetAutoSave()
+-- window:FlushConfig()
+-- local json = window:ExportConfig()
+-- window:ImportConfig(json, true)`);
+const dev=chapter("api","API pengembang","Gunakan Flag untuk mengakses kontrol. Daftarkan kontrol sebelum operasi yang menunggu respons jaringan agar autoload dapat memulihkan nilainya.");
+entry(dev,"Kondisi dan pembaruan","VisibleWhen mengikuti kondisi sumber. BindTo dapat mengubah nilai melalui fungsi. Simpan hasil binding untuk memutusnya dengan Disconnect().",`local advanced = section:CreateToggle({Title = "Lanjutan", Flag = "advanced"})
+local scale = section:CreateSlider({
+    Title = "Skala", Flag = "scale", Min = 50, Max = 150, Default = 100,
+})
+scale:VisibleWhen(advanced, true)
+local meter = right:CreateProgress({Title = "Skala"})
+local link = meter:BindTo(scale, function(v) return v - 50 end)
+window:SetValues({advanced = true, scale = 115})
+print(window:GetControl("scale"):Get(), window:GetValues())
+window:Batch(function()
+    scale:SetTitle("Skala HUD")
+    scale:SetDescription("Pilih ukuran tampilan.")
+end)
+-- link:Disconnect()`);
+entry(dev,"Keadaan dan siklus hidup","Aktifkan satu keadaan pada satu waktu. Destroy menghapus kontrol. Undo berlaku pada perubahan nilai yang tercatat.",`local button = section:CreateButton({Title = "Coba", Callback = function()
+    print("OK")
+end})
+button:SetDisabled(false)
+button:SetLoading(false)
+button:SetError(nil)
+section:SetVisible(true)
+-- window:Undo()
+-- section:Reset()
+-- page:Reset()
+-- button:Destroy()`);
+function sync(){
+ let active=articles.find(x=>!x.el.hidden);
+ for(const a of articles){
+  if(!a.el.hidden&&a.el.getBoundingClientRect().top<90)active=a;
+  a.link.removeAttribute("aria-current");
+ }
+ if(active)active.link.setAttribute("aria-current","location");
+}
+function filter(){
+ const q=$("#search").value.toLowerCase().trim();let count=0;
+ for(const a of articles){
+  const ok=(a.words+" "+a.el.textContent).toLowerCase().includes(q);
+  a.el.hidden=a.link.hidden=!ok;if(ok)count++;
+ }
+ $("#status").textContent=q?(count?count+" bab ditemukan":"Tidak ada hasil. Coba Slider atau GetControl."):"";
+ if(innerWidth>760)window.scrollTo(0,0);sync();
+}
+$("#search").oninput=filter;
+$("a[href='#mulai']").onclick=()=>{$("#search").value="";filter()};
+window.addEventListener("scroll",sync,{passive:true});
+document.addEventListener("keydown",e=>{
+ if(e.key==="/"&&document.activeElement.tagName!=="INPUT"){e.preventDefault();$("#search").focus()}
+ if(e.key==="Escape"){$("#search").value="";filter();$("#search").blur()}
+});
+sync();
+</script>
+</body>
+</html>

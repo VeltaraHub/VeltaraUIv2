@@ -56,6 +56,7 @@ end
 function Tab:CreateSection(o)
 	local section=add(self,self.Children,Section,named(o))
 	section.Collapsed=section.Options.Collapsed==true
+	section.Hidden=section.Options.Visible==false
 	return section
 end
 function Section:SetCollapsed(v)

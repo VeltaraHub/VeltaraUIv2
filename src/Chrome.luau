@@ -114,7 +114,13 @@ local function drawSidebar(win,l,chrome,sideOld)
 			local glyph=icon(b,o.Icon or "Star",7,0,22,ph,dim)
 			-- The selection owns icon tint. Hover only affects the button surface.
 			glyph.Name="PageIcon"
-			local title=if compact then nil else label(b,name,34,0,side-59,ph,dim,13,false,false,true)
+			local badge=if o.Badge~=nil then tostring(o.Badge) else ""
+			local bw=if badge=="" then 0 else math.min(50,textWidth(badge,11)+10)
+			local title=if compact then nil else label(b,name,34,0,side-59-bw,ph,dim,13,false,false,true)
+			if bw>0 then
+				if compact then box(b,27,5,6,6,a,3)
+				else label(b,badge,side-24-bw,0,bw,ph,a,11,true,true) end
+			end
 			items[page]={Y=y,Height=ph,Title=title,Icon=glyph}
 			feedback(win,b)
 			y+=ph+3

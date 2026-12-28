@@ -19,7 +19,7 @@ function Window:_draw()
 	if self.BellDot and not self.BellDot.Parent then self.BellDot=nil end
 	self:_gem()
 	-- Geometry changes rebuild the shell. Page and tab state have narrower lifetimes.
-	local signature=table.concat({size.X,size.Y,w,h,scale,l.Side,self.Theme,self.Font,a:ToHex(),self.Revision or 0,tostring(self.Full),self.Options.Title or ""},"|")
+	local signature=table.concat({size.X,size.Y,w,h,scale,l.Side,self.Density,self.CornerStyle,self.SliderStyle,self.Theme,self.Font,a:ToHex(),self.Revision or 0,tostring(self.Full),self.Options.Title or ""},"|")
 	local rebuild=self.ShellKey~=signature
 	self.ShellKey=signature
 	local page=self.Page
@@ -100,7 +100,7 @@ function Window:_draw()
 		local title=self.Options.Title or "VELTARA  02"
 		local tw=math.min(right-53,textWidth(title,16)+6)
 		label(drag,title,52,0,tw,bar,ink,15,true)
-		if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v2.8",tw+60,0,right-tw-68,bar,dim,13) end
+		if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v3.0",tw+60,0,right-tw-68,bar,dim,13) end
 		box(chrome,0,bar-1,w,1,line)
 		drawSidebar(self,l,chrome,sideOld)
 		if not self.Full and size.X>=620 and size.Y>=410 then
@@ -156,14 +156,7 @@ function Window:_draw()
 			end
 			titleLabel.Name="PageTitle"
 			local reset=chip(chrome,"Reset",left+l.Body-66,ty+2,65,32,false,a,function()
-				if page.Tab then
-					for _,section in page.Tab.Children do
-						for _,c in section.Children do
-							if c.Kind~="Progress" and c.Kind~="Badge" and (c.Initial~=nil or c.Options.AllowNull) then c:Set(c.Initial,nil,c.InitialAlpha) end
-						end
-					end
-				end
-				self:_navigate()
+				if page.Tab then page.Tab:Reset() end
 			end)
 			reset.Name="Reset"
 			feedback(self,reset)
@@ -198,5 +191,6 @@ function Window:_draw()
 		end
 	end
 	self.Enter=false
+	self:_syncBindings()
 	if self.Settings then self:_settings(l) elseif self.Modal then overlay(self,l) end
 end
