@@ -11,7 +11,7 @@ for _, t in {Window, Page, Tab, Section, Control} do t.__index = t end
 
 local rgb, px = Color3.fromRGB, UDim2.fromOffset
 local blue = rgb(96,180,255)
-local ink, dim, bg, panel, line = rgb(244,246,252), rgb(173,178,193), rgb(17,18,22), rgb(27,28,34), rgb(49,51,61)
+local ink, dim, bg, panel, line = rgb(244,246,252), rgb(182,188,209), rgb(17,17,24), rgb(29,30,42), rgb(49,51,68)
 local sizes = {Small=56, Medium=68, Large=80}
 local palette = {blue,rgb(110,225,185),rgb(255,186,115),rgb(193,160,255),rgb(255,140,172)}
 local function make(class,parent,props)
@@ -41,18 +41,23 @@ local function outline(o,c)
 end
 local function label(p,s,x,y,w,h,c,size,bold,center,wrap)
 	local o=make("TextLabel",p,{BackgroundTransparency=1,Text=s,TextColor3=c or ink,
-		TextSize=size or 13,Font=if bold then Enum.Font.GothamBold else Enum.Font.Gotham,
+		TextSize=size or 13,Font=if bold then Enum.Font.GothamBold else Enum.Font.GothamMedium,
 		TextXAlignment=if center then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left,
 		TextWrapped=wrap or false,TextTruncate=if wrap then Enum.TextTruncate.None else Enum.TextTruncate.AtEnd})
 	return place(o,x,y,w,h)
 end
 local function measure(s,width,size)
-	return Text:GetTextSize(s,size or 13,Enum.Font.Gotham,Vector2.new(math.max(1,width-4),10000)).Y+6
+	return Text:GetTextSize(s,size or 13,Enum.Font.GothamMedium,Vector2.new(math.max(1,width-4),10000)).Y+6
 end
 local function picture(p,id,x,y,w,h)
 	return place(make("ImageLabel",p,{BackgroundTransparency=1,Image=id,ScaleType=Enum.ScaleType.Fit}),x,y,w,h)
 end
 local paths={
+	Sidebar={{1,2,15,2,15,14,1,14,1,2},{6,2,6,14}},
+	Expand={{1,6,1,1,6,1},{10,1,15,1,15,6},{1,10,1,15,6,15},{10,15,15,15,15,10}},
+	Close={{3,3,13,13},{3,13,13,3}},
+	Bell={{2,12,4,9,4,5,6,2,10,2,12,5,12,9,14,12,2,12},{7,14,9,14}},
+	Minus={{3,8,13,8}}, Down={{4,6,8,10,12,6}}, Right={{6,4,10,8,6,12}},
 	Home={{2,8,8,2,14,8},{4,7,4,14,12,14,12,7}},
 	Star={{8,1,10,6,15,8,10,10,8,15,6,10,1,8,6,6,8,1}},
 	Display={{1,2,15,2,15,11,1,11,1,2},{8,11,8,14},{5,14,11,14}},
@@ -81,20 +86,21 @@ local function logo(p,id,x,y,d)
 		picture(p,id,x-d*.31,y-d*.33,d*1.65,d*1.65)
 		return
 	end
-	-- Draw the two facets directly on the surface, with no backing tile.
-	x,y=math.floor(x),math.floor(y)
+	-- The gap, the four-point star and both facets share a single transparent surface.
+	x,y=math.round(x),math.round(y)
 	for i=0,d-1 do
 		local t=i/d
-		if t<.71 then
-			local left=.51*t
-			box(p,x+d*left,y+i,math.max(1,d*math.min(.21,.72-t)),1,rgb(250,252,255):Lerp(rgb(185,201,220),t))
+		local function span(left,right,c)
+			local a,b=math.round(left*d),math.round(right*d)
+			if b>a then box(p,x+a,y+i,b-a,1,c) end
 		end
-		local right=1-.5*t
-		local width=math.min(.21,(1-t)*.65)
-		box(p,x+d*(right-width),y+i,math.max(1,d*width),1,rgb(112,221,255):Lerp(rgb(0,130,212),t))
-		if t<.27 then
-			local half=math.max(0,.13-math.abs(t-.13))*.94
-			box(p,x+d*(.5-half),y+i,math.max(1,2*d*half),1,ink)
+		if t<.72 then
+			span(.52*t,math.min(.2+.52*t,.75-.52*t),rgb(250,252,255):Lerp(rgb(181,202,224),t))
+		end
+		span(math.max(.8-.52*t,.52*t-.04),1-.52*t,rgb(117,224,255):Lerp(rgb(15,146,223),t))
+		if t<.29 then
+			local half=math.max(.55/d,.15*(1-math.abs(2*i/math.floor(.29*d)-1))^2)
+			span(.5-half,.5+half,ink)
 		end
 	end
 end
@@ -109,11 +115,11 @@ local function resizeCanvas(o,w,h,viewH,old)
 end
 
 -- Pure geometry also runs in the offline test harness.
-function Veltara.Layout(width,height)
-	local w=math.max(1,math.min(884,math.floor(width)-16))
-	local h=math.max(1,math.min(584,math.floor(height)-16))
+function Veltara.Layout(width,height,custom,collapsed)
+	local w=math.max(1,math.min(if custom then custom.X else 860,math.floor(width)-16))
+	local h=math.max(1,math.min(if custom then custom.Y else 620,math.floor(height)-16))
 	local narrow=w<600
-	local side=if narrow then 0 else math.clamp(math.floor(w*.205),122,180)
+	local side=if narrow then 0 elseif collapsed then 56 else math.clamp(math.floor(w*.2375),128,204)
 	local pad=if narrow then 10 else 16
 	local body=w-side-2*pad
 	local cols=if body>=452 then 2 else 1
@@ -198,6 +204,7 @@ function Window:_queue()
 	end)
 end
 function Window:_navigate()
+	self.Query=""
 	self.Scroll.CanvasPosition=Vector2.zero
 	self.Open=nil
 	self.Binding=nil
@@ -215,6 +222,7 @@ function Window:SetGemSize(name)
 end
 function Window:Minimize(value)
 	self.Minimized=value~=false
+	self.Modal=nil
 	self.Settings=false
 	self.Open=nil
 	self.Binding=nil
@@ -241,11 +249,11 @@ function Window:_drag(o,move,finish)
 	end)
 end
 function Window:_gem()
-	local d=sizes[self.GemSize]
+	local w=sizes[self.GemSize]
+	local d=math.floor(w/1.22)
 	local g=self.Gem
 	g:ClearAllChildren()
 	local s=self.Root.AbsoluteSize
-	local w=math.ceil(d*1.42)
 	local pos=self.GemPos or Vector2.new(16,math.floor((s.Y-w)/2))
 	self.GemPos=Vector2.new(math.clamp(pos.X,0,math.max(0,s.X-w)),math.clamp(pos.Y,0,math.max(0,s.Y-w)))
 	place(g,self.GemPos.X,self.GemPos.Y,w,w)
@@ -253,7 +261,7 @@ function Window:_gem()
 	face.Rotation=45
 	outline(face,self.Accent:Lerp(bg,.32))
 	make("UIGradient",face,{Color=ColorSequence.new(self.Accent:Lerp(rgb(19,33,57),.69),rgb(8,19,36)),Rotation=35})
-	local mark=math.floor(d*.64)
+	local mark=math.floor(w*.51)
 	logo(g,self.Options.Logo,(w-mark)/2,(w-mark)/2,mark)
 end
 local function chip(p,s,x,y,w,h,selected,accent,cb)
@@ -268,7 +276,7 @@ local function row(win,p,c,y,w)
 	local x=12
 	local title=o.Title or ""
 	local a=win.Accent
-	local h=if Input.TouchEnabled then 46 else 40
+	local h=if Input.TouchEnabled then 44 else 36
 	if k=="Divider" then box(p,x,y+6,w,1,line) return 13 end
 	if k=="Image" then
 		picture(p,o.Image,x,y+4,w,o.Height or 86)
@@ -281,8 +289,9 @@ local function row(win,p,c,y,w)
 	end
 	if k=="Button" then
 		local n=math.max(h,measure(title,w-10)+16)
-		local b=box(p,x,y+4,w,n-8,a,7,function() if o.Callback then task.spawn(o.Callback) end end)
-		label(b,title,5,0,w-10,n-8,bg,13,true,true,true)
+		local b=box(p,x,y+4,w,n-8,panel:Lerp(a,.13),7,function() if o.Callback then task.spawn(o.Callback) end end)
+		outline(b,panel:Lerp(a,.32))
+		label(b,title,5,0,w-10,n-8,ink,13,true,true,true)
 		return n
 	end
 	local dropdown=k=="Dropdown" or k=="MultiDropdown"
@@ -292,7 +301,7 @@ local function row(win,p,c,y,w)
 	local tw=if stacked then w else w-cw-10
 	local th=measure(title,tw)
 	local hh=if stacked then th+6 else math.max(h,th+8)
-	label(p,title,x,y,tw,hh,dim,13,false,false,true)
+	label(p,title,x,y,tw,hh,ink,13,false,false,true)
 	if stacked then cw=w end
 	local cx=x+w-cw
 	local cy=if stacked then y+hh else y+math.floor((hh-30)/2)
@@ -352,7 +361,7 @@ local function row(win,p,c,y,w)
 			local s=if k=="MultiDropdown" then table.concat(c.Value,", ") else c.Value
 			local b=box(p,cx,cy,cw,30,rgb(38,40,49),6,toggle)
 			label(b,if s=="" then "Select..." else s,8,0,cw-28,30,ink,12)
-			label(b,if win.Open==c then "−" else "+",cw-21,0,18,30,a,14,true,true)
+			icon(b,if win.Open==c then "Right" else "Down",cw-21,0,18,30,a)
 		else
 			outline(box(p,cx+4,cy+3,32,24,c.Value,7,toggle))
 		end
@@ -408,7 +417,7 @@ local function drawSection(win,parent,section,x,y,w)
 	local badge=box(head,11,(h-24)/2,24,24,panel:Lerp(win.Accent,.13),7)
 	icon(badge,o.Icon or "Star",0,0,24,24,win.Accent)
 	label(head,o.Title,43,0,w-69,h,ink,14,true,false,true)
-	label(head,if section.Collapsed then "+" else "−",w-29,0,22,h,dim,17,false,true)
+	icon(head,if section.Collapsed then "Right" else "Down",w-29,0,22,h,dim)
 	if not section.Collapsed then
 		for _,c in section.Children do
 			if not c.Hidden then
@@ -430,6 +439,7 @@ local function strip(parent,items,current,x,y,w,h,accent)
 	end
 	local actual=math.min(total+4,w)
 	local s=scroll(parent)
+	s.Name="TabStrip"
 	s.ScrollingDirection=Enum.ScrollingDirection.X
 	s.ScrollBarThickness=2
 	place(s,x+(w-actual)/2,y,actual,h)
@@ -471,10 +481,194 @@ function Window:_settings(l)
 		self:_queue()
 	end)
 end
+local function textWidth(s,size)
+	return Text:GetTextSize(s,size,Enum.Font.GothamBold,Vector2.new(10000,100)).X
+end
+
+function Window:Notify(title,message)
+	table.insert(self.Inbox,1,{Title=title,Text=message or ""})
+	if #self.Inbox>12 then table.remove(self.Inbox) end
+	self.Unread=true
+	self:_queue()
+end
+
+local function overlay(win,l)
+	local cover=box(win.Chrome,0,0,l.W,l.H,bg,14,function() win.Modal=nil win:_queue() end)
+	cover.BackgroundTransparency=.28
+	local w=math.min(324,l.W-16)
+	local close=win.Modal=="Close"
+	local h=math.min(if close then 126 else 250,l.H-16)
+	local pane=box(cover,l.W-w-8,math.min(l.Header,l.H-h-6),w,h,panel,12)
+	outline(pane)
+	label(pane,if close then "Close window?" else "Notifications",14,0,w-60,42,ink,15,true)
+	local function cancel() win.Modal=nil win:_queue() end
+	chip(pane,"×",w-42,6,32,30,false,win.Accent,cancel)
+	if close then
+		label(pane,"This will unload the interface.",14,39,w-28,28,dim,12)
+		chip(pane,"Cancel",14,h-46,(w-38)/2,34,false,win.Accent,cancel)
+		chip(pane,"Close",w/2+5,h-46,(w-38)/2,34,true,win.Accent,function() win:Destroy() end)
+	else
+		local list=scroll(pane)
+		place(list,12,44,w-24,h-54)
+		local y=0
+		if #win.Inbox==0 then label(list,"No notifications yet",2,0,w-36,32,dim,13) end
+		for _,item in win.Inbox do
+			local n=measure(item.Title,w-38,15)
+			label(list,item.Title,2,y,w-36,n,win.Accent,13,true,false,true)
+			y+=n
+			n=measure(item.Text,w-36,13)
+			label(list,item.Text,2,y,w-36,n,ink,13,false,false,true)
+			y+=n+10
+		end
+		list.CanvasSize=px(0,y)
+	end
+end
+
+local function drawSidebar(win,l,chrome,sideOld)
+	local side,bar,h,a=l.Side,l.Header,l.H,win.Accent
+	win.Side.Visible=side>0
+	if side==0 then
+		strip(chrome,win.Children,win.Page,4,bar+2,l.W-8,40,a)
+		return
+	end
+	local compact=side<100
+	local search=not compact and h>=390
+	local footer=not compact and h>=450
+	local top=bar+(if search then 56 else 6)
+	local view=h-top-(if footer then 62 else 7)
+	place(win.Side,0,top,side,view)
+	box(chrome,side,bar,1,h-bar,line)
+	local function populate(query,old)
+		win.Side:ClearAllChildren()
+		local y,last=2,nil
+		for _,page in win.Children do
+			local o=page.Options
+			local target=nil
+			if query~="" and not string.find(string.lower(o.Title),query,1,true) then
+				for _,t in page.Children do
+					if string.find(string.lower(t.Options.Title),query,1,true) then target=t break end
+				end
+				if not target then continue end
+			end
+			if not compact and o.Group and o.Group~=last then
+				label(win.Side,string.upper(o.Group),15,y,side-24,28,dim,11,true)
+				last=o.Group
+				y+=28
+			end
+			local active=page==win.Page
+			local name=if target then o.Title.." / "..target.Options.Title else o.Title
+			local ph=if compact then 40 else math.max(37,measure(name,side-60,14)+10)
+			local b=box(win.Side,10,y,side-20,ph,if active then bg:Lerp(a,.155) else nil,7,function()
+				win.Query=""
+				if target then target:Select() else page:Select() end
+			end)
+			b.Name=o.Title
+			if active then box(b,0,(ph-16)/2,3,16,a,2) end
+			icon(b,o.Icon or "Star",7,0,22,ph,if active then a else dim)
+			if not compact then label(b,name,34,0,side-59,ph,if active then a else ink,13,active,false,true) end
+			y+=ph+3
+		end
+		if y==2 then label(win.Side,"No matches",12,0,side-24,32,dim,12) end
+		resizeCanvas(win.Side,side,y+4,view,old)
+	end
+	populate(if search then win.Query else "",sideOld)
+	if search then
+		local field=box(chrome,12,bar+12,side-24,34,panel,8)
+		outline(field)
+		local lens=box(field,11,10,11,11,nil,6)
+		outline(lens,dim)
+		box(field,19,21,6,1,dim).Rotation=45
+		local input=make("TextBox",field,{Name="Search",Text=win.Query,PlaceholderText="Search tabs",
+			Font=Enum.Font.GothamMedium,TextSize=12,TextColor3=ink,PlaceholderColor3=dim,
+			BackgroundTransparency=1,ClearTextOnFocus=false,ClipsDescendants=true,TextXAlignment=Enum.TextXAlignment.Left})
+		place(input,31,0,side-62,34)
+		input:GetPropertyChangedSignal("Text"):Connect(function()
+			win.Query=string.lower(input.Text)
+			populate(win.Query,0)
+		end)
+	end
+	if footer then
+		box(chrome,14,h-60,side-28,1,line)
+		label(chrome,win.Options.Footer or "Prism Blue",16,h-54,side-30,22,a,13,true)
+		label(chrome,win.Options.FooterText or Players.LocalPlayer.DisplayName,16,h-32,side-30,19,dim,12)
+	end
+end
+
+local function dashboard(win,l,page)
+	local o=page.Options.Banner
+	local w,a=l.Body-8,win.Accent
+	local small=w<360
+	local tw=w-(if small then 88 else 122)
+	local title=o.Title or page.Options.Title
+	local subtitle=o.Subtitle or ""
+	local th=math.max(30,measure(title,tw,22))
+	local sh=measure(subtitle,tw,13)
+	local h=math.max(120,th+sh+62)
+	local banner=box(win.Scroll,1,2,w,h,Color3.new(1,1,1),12)
+	banner.Name="Banner"
+	outline(banner,line)
+	make("UIGradient",banner,{Color=ColorSequence.new(rgb(15,24,42),bg:Lerp(a,.22)),Rotation=15})
+	box(banner,12,0,w-24,2,a)
+	local badge=box(banner,16,15,math.min(133,w-32),22,bg:Lerp(a,.14),11)
+	label(badge,o.Badge or "VELTARA  /  PRISM",4,0,math.min(125,w-40),22,a,11,true,true)
+	label(banner,title,16,43,tw,th,ink,19,true,false,true)
+	label(banner,subtitle,16,46+th,tw,sh,dim,13,false,false,true)
+	local d=if small then 48 else 66
+	local tile=box(banner,w-d-16,(h-d)/2,d,d,rgb(17,24,39),16)
+	outline(tile,panel:Lerp(a,.44))
+	if o.Image then picture(tile,o.Image,4,4,d-8,d-8) else logo(tile,win.Options.Logo,d*.19,d*.19,math.floor(d*.62)) end
+	local y=h+14
+	local stats=o.Stats
+	if stats==nil then
+		local count=0
+		for _,p in win.Children do count+=#p.Children end
+		stats={{Title="Pages",Value=#win.Children},{Title="Tabs",Value=count},{Title="Gem",Value=win.GemSize},{Title="Layout",Value=l.Cols.." col"}}
+	end
+	if stats and #stats>0 then
+		local cols=math.min(if w<465 then 2 else 4,#stats)
+		local n=math.ceil(#stats/cols)*62
+		local bar=box(win.Scroll,1,y,w,n,panel,10)
+		bar.Name="Stats"
+		outline(bar)
+		for i,v in stats do
+			local width=math.floor(w/cols)
+			local x,sy=(i-1)%cols*width,math.floor((i-1)/cols)*62
+			if x>0 then box(bar,x,sy+14,1,34,line) end
+			label(bar,string.upper(v.Title),x+12,sy+8,width-20,19,dim,11,true)
+			label(bar,tostring(v.Value),x+12,sy+27,width-20,24,v.Color or (if i%2==1 then a else ink),15,true)
+		end
+		y+=n+12
+	end
+	if o.QuickJump~=false and #win.Children>1 then
+		local jumps=box(win.Scroll,1,y,w,1,panel,10)
+		jumps.Name="QuickJump"
+		outline(jumps)
+		label(jumps,"Quick Jump",14,4,w-28,34,ink,15,true)
+		local cols=if w<344 then 1 else 2
+		local width=math.floor((w-24-8*(cols-1))/cols)
+		local n,offset=0,40
+		local height=38
+		for _,p in win.Children do
+			if p==page then continue end
+			local x=12+(n%cols)*(width+8)
+			local b=box(jumps,x,offset,width,height,bg,7,function() p:Select() end)
+			outline(b)
+			icon(b,p.Options.Icon or "Star",8,0,22,height,a)
+			label(b,p.Options.Title,36,0,width-44,height,ink,13,true)
+			n+=1
+			if n%cols==0 then offset+=height+7 end
+		end
+		if n%cols~=0 then offset+=height+7 end
+		jumps.Size=px(w,offset+6)
+		y+=offset+18
+	end
+	return y
+end
+
 function Window:_draw()
 	local size=self.Root.AbsoluteSize
 	if size.X<1 or size.Y<1 then return end
-	local l=Veltara.Layout(size.X,size.Y)
+	local l=Veltara.Layout(size.X,size.Y,if self.Full then size else self.CustomSize,self.Collapsed)
 	local w,h,bar=l.W,l.H,l.Header
 	local a=self.Accent
 	self:_gem()
@@ -494,51 +688,54 @@ function Window:_draw()
 	place(self.Main,math.clamp(pos.X,0,math.max(0,size.X-w)),math.clamp(pos.Y,0,math.max(0,size.Y-h)),w,h)
 	local chrome=self.Chrome
 	chrome.Size=px(w,h)
-	local head=box(chrome,0,0,w,bar,rgb(26,27,33),14)
-	head.Active=true
+	local head=box(chrome,0,0,w,bar,rgb(21,22,32),14)
 	local origin
-	self:_drag(head,function(_,delta)
+	local right=w-9
+	local function tool(name,action,mark)
+		right-=35
+		local b=box(head,right,(bar-34)/2,33,34,nil,7,action)
+		b.Name=name
+		icon(b,name,0,0,33,34,if mark then a else dim)
+		if name=="Bell" and self.Unread then box(b,23,6,6,6,a,4) end
+	end
+	tool("Close",function() self.Modal="Close" self.Settings=false self:_queue() end)
+	if w>=420 then tool("Expand",function() self.Full=not self.Full self.Pos=nil self:_queue() end,self.Full) end
+	tool("Minus",function() self:Minimize() end)
+	tool("⚙",function() self.Modal=nil self.Settings=not self.Settings self:_queue() end,self.Settings)
+	if w>=360 then tool("Bell",function() self.Modal="Inbox" self.Unread=false self.Settings=false self:_queue() end,self.Unread) end
+	if l.Side>0 then tool("Sidebar",function() self.Collapsed=not self.Collapsed self:_queue() end,self.Collapsed) end
+	local drag=box(head,0,0,right,bar,nil,nil,function() end)
+	self:_drag(drag,function(_,delta)
 		origin=origin or self.Main.AbsolutePosition-self.Root.AbsolutePosition
-		self.Pos=Vector2.new(math.clamp(origin.X+delta.X,0,size.X-w),math.clamp(origin.Y+delta.Y,0,size.Y-h))
+		self.Pos=Vector2.new(math.clamp(origin.X+delta.X,0,math.max(0,size.X-w)),math.clamp(origin.Y+delta.Y,0,math.max(0,size.Y-h)))
 		self.Main.Position=px(self.Pos.X,self.Pos.Y)
 	end,function() origin=nil end)
-	logo(head,self.Options.Logo,15,(bar-28)/2,28)
-	label(head,self.Options.Title or "VELTARA  02",52,0,w-151,bar,ink,15,true)
-	if w>=490 then label(head,Players.LocalPlayer.DisplayName,w-235,0,133,bar,dim,12,false,true) end
-	chip(head,"⚙",w-88,(bar-34)/2,34,34,false,a,function() self.Settings=not self.Settings self:_queue() end)
-	chip(head,"−",w-46,(bar-34)/2,34,34,false,a,function() self:Minimize() end)
+	logo(drag,self.Options.Logo,16,(bar-26)/2,26)
+	local title=self.Options.Title or "VELTARA  02"
+	local tw=math.min(right-53,textWidth(title,16)+6)
+	label(drag,title,52,0,tw,bar,ink,15,true)
+	if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v2.1",tw+60,0,right-tw-68,bar,dim,13) end
 	box(chrome,0,bar-1,w,1,line)
-	self.Side.Visible=l.Side>0
-	if l.Side>0 then
-		place(self.Side,0,bar,l.Side,h-bar-4)
-		local y,last=6,nil
-		for _,page in self.Children do
-			local o=page.Options
-			if o.Group and o.Group~=last then
-				label(self.Side,string.upper(o.Group),16,y,l.Side-22,29,dim,11,true)
-				last=o.Group
-				y+=29
-			end
-			local active=page==self.Page
-			local ph=math.max(38,measure(o.Title,l.Side-57)+12)
-			local b=box(self.Side,8,y,l.Side-16,ph,if active then bg:Lerp(a,.16) else nil,8,function() page:Select() end)
-			icon(b,o.Icon or "Star",5,0,22,ph,if active then a else dim)
-			label(b,o.Title,30,0,l.Side-52,ph,if active then a else dim,13,false,false,true)
-			y+=ph+4
-		end
-		resizeCanvas(self.Side,l.Side,y+8,h-bar-4,sideOld)
-		box(chrome,l.Side,bar,1,h-bar,line)
-	else
-		strip(chrome,self.Children,self.Page,4,bar+2,w-8,40,a)
-	end
+	drawSidebar(self,l,chrome,sideOld)
 	local page=self.Page
 	if not page then return end
 	local left=l.Side+l.Pad
 	local tab=page.Tab
-	local margin=if l.Body>=535 then 104 else 0
+	local margin=if l.Side>0 then math.max(86,textWidth(page.Options.Title,18)+16) else 0
+	local separate=l.Body-margin*2<math.min(255,80*#page.Children)
+	if separate and l.H>=425 and margin>0 then
+		l.Top+=36
+		l.View-=36
+	elseif separate then margin=0 end
 	if margin>0 then
-		label(chrome,page.Options.Title,left,l.Top-46,margin-6,36,ink,17,true)
-		chip(chrome,"Reset",left+l.Body-66,l.Top-44,65,32,false,a,function()
+		local ty=if separate then bar+1 else l.Top-45
+		local titleLabel=label(chrome,page.Options.Title,left,ty,if separate then l.Body-80 else margin-6,36,ink,18,true)
+		if separate and margin>l.Body-80 then
+			titleLabel.TextScaled=true
+			make("UITextSizeConstraint",titleLabel,{MinTextSize=11,MaxTextSize=18})
+		end
+		titleLabel.Name="PageTitle"
+		local reset=chip(chrome,"Reset",left+l.Body-66,ty+2,65,32,false,a,function()
 			if tab then
 				for _,section in tab.Children do
 					for _,c in section.Children do
@@ -548,28 +745,51 @@ function Window:_draw()
 			end
 			self:_navigate()
 		end)
+		reset.Name="Reset"
 	end
-	strip(chrome,page.Children,tab,left+margin,l.Top-43,l.Body-2*margin,38,a)
+	local inset=if separate then 0 else margin
+	strip(chrome,page.Children,tab,left+inset,l.Top-44,l.Body-2*inset,38,a)
 	place(self.Scroll,left,l.Top,l.Body,l.View)
 	local heights={2,2}
 	if page.Options.Banner then
-		local o=page.Options.Banner
-		local banner=box(self.Scroll,1,2,l.Body-7,95,Color3.new(1,1,1),11)
-		make("UIGradient",banner,{Color=ColorSequence.new(rgb(12,25,52),a:Lerp(bg,.36)),Rotation=20})
-		if o.Image then picture(banner,o.Image,l.Body-122,0,106,95) else logo(banner,self.Options.Logo,l.Body-94,19,56) end
-		label(banner,o.Title,15,10,l.Body-130,40,ink,18,true,false,true)
-		label(banner,o.Subtitle or "",15,49,l.Body-130,38,ink,12,false,false,true)
-		heights={109,109}
+		local start=dashboard(self,l,page)
+		heights={start,start}
 	end
 	if tab then
 		for i,section in tab.Children do
 			local col=if l.Cols==1 then 1 else section.Options.Column or (i-1)%2+1
+			if col=="Left" then col=1 elseif col=="Right" then col=2 end
 			local x=1+(col-1)*(l.Column+12)
 			heights[col]+=drawSection(self,self.Scroll,section,x,heights[col],l.Column)+12
 		end
 	end
 	resizeCanvas(self.Scroll,l.Body,math.max(heights[1],heights[2]),l.View,old)
-	if self.Settings then self:_settings(l) end
+	if not self.Full and size.X>=620 and size.Y>=410 then
+		local grip=box(chrome,w-20,h-19,20,19,nil,nil,function() end)
+		grip.Name="Resize"
+		for i=1,3 do
+			for j=1,i do box(grip,15-(j-1)*4,3+i*4,2,2,dim) end
+		end
+		local frame
+		self:_drag(grip,function(_,delta)
+			if not frame then
+				self.Pos=self.Main.AbsolutePosition-self.Root.AbsolutePosition
+				frame=box(self.Root,self.Pos.X,self.Pos.Y,w,h,a,14)
+				frame.BackgroundTransparency=.92
+				outline(frame,a)
+			end
+			frame.Size=px(math.clamp(w+delta.X,600,math.max(w,size.X-self.Pos.X-8)),
+				math.clamp(h+delta.Y,380,math.max(h,size.Y-self.Pos.Y-8)))
+		end,function()
+			if frame then
+				self.CustomSize=Vector2.new(frame.Size.X.Offset,frame.Size.Y.Offset)
+				frame:Destroy()
+				frame=nil
+				self:_queue()
+			end
+		end)
+	end
+	if self.Settings then self:_settings(l) elseif self.Modal then overlay(self,l) end
 end
 
 function Veltara:CreateWindow(options)
@@ -578,12 +798,15 @@ function Veltara:CreateWindow(options)
 		GemSize=options.GemSize or "Small",ReduceMotion=options.ReduceMotion or false},Window)
 	assert(sizes[self.GemSize],"Invalid GemSize")
 	self.Window=self
+	self.Query=""
+	self.Inbox={}
 	self.Gui=make("ScreenGui",options.Parent or Players.LocalPlayer:WaitForChild("PlayerGui"),{
 		Name="VeltaraUI",ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets,ResetOnSpawn=false,
 		DisplayOrder=options.DisplayOrder or 10,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
 	self.Root=box(self.Gui,0,0,1,1)
 	self.Root.Size=UDim2.fromScale(1,1)
 	self.Main=box(self.Root,0,0,1,1,bg,14)
+	self.Main.BackgroundTransparency=math.clamp(options.Transparency or .045,0,.45)
 	outline(self.Main,line)
 	self.Side=scroll(self.Main)
 	self.Side.Name="Pages"
@@ -643,6 +866,7 @@ function Veltara:CreateWindow(options)
 		end
 	end)
 	connect(self.Root:GetPropertyChangedSignal("AbsoluteSize"),function()
+		if self.Drag and self.Drag.Finish then self.Drag.Finish() end
 		self.Pos=nil
 		self.Drag=nil
 		self:_queue()
@@ -658,7 +882,8 @@ return Veltara
 
 end)()
 local window = VeltaraUI:CreateWindow({
-	Title = "VELTARA  02",
+	Title = "VeltaraHub",
+	Subtitle = "Prism Blue  ·  v2.1",
 	ToggleKey = Enum.KeyCode.RightShift,
 	-- Logo = "rbxassetid://YOUR_UPLOADED_IMAGE_ID",
 	-- Defaults: Accent = Color3.fromRGB(96,180,255), GemSize = "Small"
@@ -670,10 +895,14 @@ local function log(name)
 end
 
 local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Home",
-	Banner={Title="Veltara Hub",Subtitle="Prism Blue • Component gallery"}})
+	Banner={Title="Welcome back, "..game:GetService("Players").LocalPlayer.DisplayName,
+		Subtitle="Prism Blue  ·  Component gallery",Badge="VELTARA HUB"}})
 local overview=home:CreateTab({Title="Overview"})
 local quick=overview:CreateSection({Title="Quick settings",Icon="Star"})
-quick:CreateToggle({Title="Notifications",Default=true,Callback=log("Notifications")})
+local notifications=quick:CreateToggle({Title="Notifications",Default=true,Callback=log("Notifications")})
+quick:CreateButton({Title="Test notification",Callback=function()
+	if notifications:Get() then window:Notify("Prism Blue","Your demo notification is here.") end
+end})
 quick:CreateButton({Title="Minimize to Gem",Callback=function() window:Minimize() end})
 local about=overview:CreateSection({Title="Welcome",Icon="i"})
 about:CreateParagraph({Title="Click the gear to change the accent or Gem size. Drag the header or the Gem to reposition it."})
@@ -747,6 +976,6 @@ info:CreateToggle({Title="Show hint",Default=true,Callback=function(v) note:SetV
 local access=window:CreatePage({Title="Access",Icon="✓"}):CreateTab({Title="Text"})
 access:CreateSection({Title="Long labels"}):CreateToggle({Title="Tampilkan pemberitahuan ketika hadiah musiman sudah tersedia",Description="Contoh teks panjang yang membungkus mengikuti lebar layar.",Callback=log("Long label")})
 access:CreateSection({Title="Navigation"}):CreateButton({Title="Back to Winter",Callback=function() winter:Select() end})
-winter:Select()
+home:Select()
 
 return window

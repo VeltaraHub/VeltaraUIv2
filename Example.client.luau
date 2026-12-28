@@ -1,7 +1,8 @@
 -- Luau | Example.client.luau | StarterPlayerScripts | Prism Blue component gallery
 local VeltaraUI = require(game:GetService("ReplicatedStorage"):WaitForChild("VeltaraUI"))
 local window = VeltaraUI:CreateWindow({
-	Title = "VELTARA  02",
+	Title = "VeltaraHub",
+	Subtitle = "Prism Blue  ·  v2.1",
 	ToggleKey = Enum.KeyCode.RightShift,
 	-- Logo = "rbxassetid://YOUR_UPLOADED_IMAGE_ID",
 	-- Defaults: Accent = Color3.fromRGB(96,180,255), GemSize = "Small"
@@ -13,10 +14,14 @@ local function log(name)
 end
 
 local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Home",
-	Banner={Title="Veltara Hub",Subtitle="Prism Blue • Component gallery"}})
+	Banner={Title="Welcome back, "..game:GetService("Players").LocalPlayer.DisplayName,
+		Subtitle="Prism Blue  ·  Component gallery",Badge="VELTARA HUB"}})
 local overview=home:CreateTab({Title="Overview"})
 local quick=overview:CreateSection({Title="Quick settings",Icon="Star"})
-quick:CreateToggle({Title="Notifications",Default=true,Callback=log("Notifications")})
+local notifications=quick:CreateToggle({Title="Notifications",Default=true,Callback=log("Notifications")})
+quick:CreateButton({Title="Test notification",Callback=function()
+	if notifications:Get() then window:Notify("Prism Blue","Your demo notification is here.") end
+end})
 quick:CreateButton({Title="Minimize to Gem",Callback=function() window:Minimize() end})
 local about=overview:CreateSection({Title="Welcome",Icon="i"})
 about:CreateParagraph({Title="Click the gear to change the accent or Gem size. Drag the header or the Gem to reposition it."})
@@ -90,4 +95,4 @@ info:CreateToggle({Title="Show hint",Default=true,Callback=function(v) note:SetV
 local access=window:CreatePage({Title="Access",Icon="✓"}):CreateTab({Title="Text"})
 access:CreateSection({Title="Long labels"}):CreateToggle({Title="Tampilkan pemberitahuan ketika hadiah musiman sudah tersedia",Description="Contoh teks panjang yang membungkus mengikuti lebar layar.",Callback=log("Long label")})
 access:CreateSection({Title="Navigation"}):CreateButton({Title="Back to Winter",Callback=function() winter:Select() end})
-winter:Select()
+home:Select()

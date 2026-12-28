@@ -15,6 +15,7 @@ end
 function mock:GetService()
     local service = instance()
     service.LocalPlayer = instance()
+    service.LocalPlayer.DisplayName = "Guest"
     return service
 end
 function mock:HttpGet(url)
@@ -38,6 +39,7 @@ assert(lib.Layout(1366,768).Cols==2 and lib.Layout(390,780).Cols==1)
 local quick = run("examples/QuickStart.lua")
 assert(quick.Page.Options.Title=="Display" and quick.GemSize=="Small")
 local demo = run("examples/LoadDemo.lua")
-assert(demo.Page.Tab.Options.Title=="Winter" and #demo.Children==7)
+assert(demo.Page.Tab.Options.Title=="Overview" and #demo.Children==7)
+assert(demo.Children[2].Tab.Options.Title=="Winter")
 assert(#urls==2 and urls[1]:match("/VeltaraUI.lua$") and urls[2]:match("/VeltaraDemo.lua$"))
 print("PASS: local HTTP fixture, Luau loading, library API, starter and full gallery")

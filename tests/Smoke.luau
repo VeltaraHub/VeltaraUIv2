@@ -66,11 +66,54 @@ return function(lib)
 		assert(w.Scroll["Forge Warmth"].AbsoluteSize.Y==44)
 		w:Minimize()
 		task.wait()
-		assert(w.Gem.Visible and not w.Main.Visible and w.Gem:GetChildren()[1].Size.X.Offset==56)
+		assert(w.Gem.Visible and not w.Main.Visible and w.Gem.Size.X.Offset==56)
+		assert(w.Gem:GetChildren()[1].Size.X.Offset<56)
 		w:Restore()
 		assert(w.Main.Visible and not w.Gem.Visible)
+		local home=w:CreatePage({Title="Dashboard",Icon="Home",Banner={Title="Welcome",Subtitle="Prism Blue"}})
+		home:CreateTab({Title="Overview"})
+		home:CreateTab({Title="Information"})
+		home:Select()
+		for _,res in {{1366,768},{749,330},{390,780},{320,500}} do
+			w.Root.Size=UDim2.fromOffset(res[1],res[2])
+			task.wait()
+			w:_draw()
+			task.wait()
+			local title=w.Chrome:FindFirstChild("PageTitle")
+			if res[1]>=749 then assert(title and title.TextFits,"Dashboard title clipped") end
+			local tabs=w.Chrome:FindFirstChild("TabStrip")
+			if res[1]>=749 then
+				assert(math.abs(tabs.AbsolutePosition.X+tabs.AbsoluteSize.X/2-w.Scroll.AbsolutePosition.X-w.Scroll.AbsoluteSize.X/2)<=1)
+			end
+			for _,name in {"Banner","Stats","QuickJump"} do
+				local part=w.Scroll[name]
+				assert(part.AbsoluteSize.X<=w.Scroll.AbsoluteSize.X)
+				for _,child in part:GetDescendants() do
+					if child:IsA("TextLabel") then assert(child.TextFits,child.Text) end
+				end
+			end
+		end
+		w.Root.Size=UDim2.fromOffset(1366,768)
+		task.wait()
+		w:_draw()
+		local input=w.Chrome:FindFirstChild("Search",true)
+		input.Text="winter"
+		task.wait()
+		assert(w.Side:FindFirstChild("Event") and not w.Side:FindFirstChild("Dashboard"))
+		w.Collapsed=true
+		w:Notify("Test","Hello")
+		w.Modal="Inbox"
+		w:_draw()
+		assert(w.Side.Size.X.Offset==56 and w.Inbox[1].Text=="Hello")
+		w.Modal=nil
+		w.CustomSize=Vector2.new(700,420)
+		w:_draw()
+		assert(w.Main.Size.X.Offset==700)
+		w.Full=true
+		w:_draw()
+		assert(w.Main.Size.X.Offset==1350)
 	end)
 	w:Destroy()
 	assert(ok,err)
-	return "PASS: 6 viewports, 12 controls, scroll, collapse, Gem and restore"
+	return "PASS: 6 viewports, 12 controls, scroll, collapse, Gem, Dashboard, centered tabs, search, notifications and sizing"
 end

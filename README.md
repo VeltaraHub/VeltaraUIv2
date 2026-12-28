@@ -1,6 +1,15 @@
-# VeltaraUI · 02 Prism Blue
+# VeltaraUI v2.1 · Prism Blue
 
-Library antarmuka Luau untuk Roblox, dijalankan di client. Warna awal `#60B4FF`. Ukuran awal Gem **Small** dengan sisi 56 px sebelum rotasi 45°. Gear membuka pilihan warna, ukuran Gem dan pengurangan animasi.
+Library antarmuka Luau untuk Roblox, dijalankan di client. Warna awal `#60B4FF`. Gem **Small** memakai area sentuh 56 × 56 px, dengan bentuk berlian yang sudah memperhitungkan rotasi. Gear membuka pilihan warna, ukuran Gem dan pengurangan animasi.
+
+## Pembaruan 2.1
+
+URL dan API v2 tetap sama. Jendela awal berukuran maksimal 860 × 620 px dan mengikuti area aman layar. Pada desktop, seret sudut kanan bawah untuk mengubah ukuran. Gunakan tombol di header untuk melipat sidebar, membuka notifikasi, mengatur tampilan, minimize, memperbesar jendela, atau menutup dengan konfirmasi. Sebagian tombol disembunyikan pada layar sempit. Pencarian sidebar mencocokkan nama halaman dan subtab.
+
+- `CreateWindow` menerima opsi tambahan `Subtitle`, `Footer`, `FooterText`, dan `Transparency` (0–0.45). Contoh pemakaian ada di [galeri](Example.client.luau).
+- `window:Notify("Judul", "Pesan")` menambahkan pesan ke kotak notifikasi lokal. Maksimal 12 pesan terakhir disimpan.
+- Pada halaman dengan `Banner`, statistik dan Quick Jump tampil otomatis di atas section. Gunakan `Banner = { Title = "Home", Stats = false, QuickJump = false }` untuk tampilan yang lebih ringkas. Ganti statistik melalui `Stats = {{Title = "Level", Value = 10}, {Title = "Coins", Value = 500}}`. Data bawaan dihitung dari UI.
+- `Column = 1` dan `Column = 2` tetap didukung. Pilihan tambahan adalah `"Left"` dan `"Right"`.
 
 ## Muat dari GitHub
 
@@ -28,7 +37,7 @@ Lihat [QuickStart](examples/QuickStart.lua) dan [LoadDemo](examples/LoadDemo.lua
 ## Coba demo
 
 1. Buka `dist/VeltaraDemo.rbxl` di Roblox Studio.
-2. Tekan **Play / F5**. Halaman Event → Winter terbuka.
+2. Tekan **Play / F5**. Dashboard terbuka. Pilih Event → Winter untuk mencoba dua kolom kontrol.
 3. Klik minus untuk mengecilkan jendela. Seret Gem untuk memindahkannya. Ketuk Gem untuk membuka lagi. Demo juga memasang tombol Right Shift.
 4. Buka Output untuk melihat nilai callback. Nama event, item, hadiah dan volume di demo hanya mengilustrasikan kontrol. Contoh tidak mengubah game atau mengirim permintaan ke server.
 
