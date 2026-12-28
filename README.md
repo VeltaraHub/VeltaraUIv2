@@ -1,8 +1,16 @@
-# VeltaraUI v2.1 · Prism Blue
+# VeltaraUI v2.2 · Prism Blue
 
 Library antarmuka Luau untuk Roblox, dijalankan di client. Warna awal `#60B4FF`. Gem **Small** memakai area sentuh 56 × 56 px, dengan bentuk berlian yang sudah memperhitungkan rotasi. Gear membuka pilihan warna, ukuran Gem dan pengurangan animasi.
 
-## Pembaruan 2.1
+## Animasi 2.2
+
+Animasi aktif secara default. Tombol merespons kursor dan sentuhan, indikator tab bergeser, dan panel mengikuti perubahan tinggi section serta dropdown. Saat jendela dikecilkan, posisinya mengikuti lokasi Gem terakhir. Seret slider untuk mengubah nilai langsung. Perubahan lewat `Set()` menggerakkan indikator dengan transisi singkat.
+
+Untuk mematikan animasi, pilih **Gear → Reduced motion** atau berikan `ReduceMotion = true` ke `CreateWindow`. Nilai dan callback tidak menunggu animasi selesai. Bila perlu memeriksa tampilan akhir di tes, tunggu transisi selesai atau gunakan mode tersebut.
+
+Jalankan `tests/Motion.luau` seperti smoke test di bawah, dengan ModuleScript bernama Motion. Pengujian ini mencakup perubahan arah saat animasi masih berjalan dan pemeriksaan posisi panel setelah dropdown ditutup.
+
+## Tata letak dan navigasi
 
 URL dan API v2 tetap sama. Jendela awal berukuran maksimal 860 × 620 px dan mengikuti area aman layar. Pada desktop, seret sudut kanan bawah untuk mengubah ukuran. Gunakan tombol di header untuk melipat sidebar, membuka notifikasi, mengatur tampilan, minimize, memperbesar jendela, atau menutup dengan konfirmasi. Sebagian tombol disembunyikan pada layar sempit. Pencarian sidebar mencocokkan nama halaman dan subtab.
 

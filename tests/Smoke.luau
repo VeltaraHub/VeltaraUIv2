@@ -1,6 +1,6 @@
 -- Luau | tests/Smoke.luau | Roblox Studio client | Pass the VeltaraUI module
 return function(lib)
-	local w=lib:CreateWindow({DisplayOrder=15})
+	local w=lib:CreateWindow({DisplayOrder=15,ReduceMotion=true})
 	assert(w.GemSize=="Small" and w.Accent==Color3.fromRGB(96,180,255))
 	local page=w:CreatePage({Title="Event",Icon="Star"})
 	local t=page:CreateTab({Title="Winter"})

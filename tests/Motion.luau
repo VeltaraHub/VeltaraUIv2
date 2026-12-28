@@ -1,0 +1,56 @@
+-- Luau | tests/Motion.luau | Roblox Studio client | Animated and immediate paths
+return function(lib)
+	local w=lib:CreateWindow({DisplayOrder=21})
+	local page=w:CreatePage({Title="Display"})
+	local first=page:CreateTab({Title="HUD"})
+	local other=page:CreateTab({Title="Camera"})
+	local section=first:CreateSection({Title="Player"})
+	local toggle=section:CreateToggle({Title="Enabled"})
+	local list=section:CreateDropdown({Title="Mode",Items={"Easy","Normal","Hard"}})
+	first:CreateSection({Title="Other",Column=1})
+	local ok,reason=pcall(function()
+		task.wait(.45)
+		local card=w.Scroll.Player
+		local neighbor=w.Scroll.Other
+		local initial=card.Size
+		local start=neighbor.Position
+		toggle:Set(true)
+		section:SetCollapsed(true)
+		task.wait(.07)
+		assert(card.Size.Y.Offset<initial.Y.Offset,"collapse did not move")
+		section:SetCollapsed(false)
+		task.wait(.32)
+		assert(w.Scroll.Player==card and card.Size==initial and neighbor.Position==start,"interrupted collapse")
+		w.Open=list
+		list.Paint()
+		task.wait(.3)
+		assert(card.Size.Y.Offset>initial.Y.Offset and neighbor.Position.Y.Offset>start.Y.Offset,"dropdown space")
+		w.Open=nil
+		list:Set("Hard")
+		task.wait(.3)
+		assert(card.Size==initial and neighbor.Position==start,"dropdown close")
+		other:Select()
+		task.wait(.05)
+		first:Select()
+		task.wait(.45)
+		assert(w.Scroll.Player.Position.Y.Offset==2 and w.Page.Tab==first,"stale page")
+		w:Minimize()
+		task.wait(.07)
+		assert(w.Scale.Scale<1 or w.Gem.Visible,"no minimize motion")
+		w:Restore()
+		task.wait(.38)
+		assert(not w.Flying and w.Main.Visible and w.Main.Interactable and w.Scale.Scale==1,"restore race")
+		w:Minimize()
+		task.wait(.35)
+		assert(w.Gem.Visible and not w.Main.Visible,"missing Gem")
+		w:Restore()
+		task.wait(.38)
+		assert(w.Main.Visible and not w.Gem.Visible and w.Main.Position==w.Rest,"incorrect restored position")
+		w.ReduceMotion=true
+		w:Minimize()
+		assert(w.Gem.Visible and not w.Main.Visible,"reduced motion")
+	end)
+	w:Destroy()
+	assert(ok,reason)
+	return "PASS: live reflow, interrupted transitions, tabs, Gem and reduced motion"
+end

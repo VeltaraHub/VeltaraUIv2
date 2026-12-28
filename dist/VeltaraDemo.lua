@@ -14,6 +14,66 @@ local blue = rgb(96,180,255)
 local ink, dim, bg, panel, line = rgb(244,246,252), rgb(182,188,209), rgb(17,17,24), rgb(29,30,42), rgb(49,51,68)
 local sizes = {Small=56, Medium=68, Large=80}
 local palette = {blue,rgb(110,225,185),rgb(255,186,115),rgb(193,160,255),rgb(255,140,172)}
+-- One animation per target. Reversals start at the current value.
+local active=setmetatable({},{__mode="kv"})
+local function move(win,obj,seconds,goal,delay,done)
+	local prior=active[obj]
+	if prior then
+		active[obj]=nil
+		prior:Cancel()
+	end
+	if win.ReduceMotion or seconds<=0 then
+		for key,value in goal do obj[key]=value end
+		if done then done() end
+		return
+	end
+	local flying=(obj==win.Main or obj==win.Scale) and win.Flying
+	local style=if flying then Enum.EasingStyle.Sine else Enum.EasingStyle.Cubic
+	local direction=if flying and win.Minimized then Enum.EasingDirection.InOut else Enum.EasingDirection.Out
+	local tween=Tween:Create(obj,TweenInfo.new(seconds,style,direction,0,false,delay or 0),goal)
+	active[obj]=tween
+	tween.Completed:Once(function(state)
+		if active[obj]~=tween then return end
+		active[obj]=nil
+		if state==Enum.PlaybackState.Completed and not win.Dead and done then done() end
+	end)
+	tween:Play()
+end
+local function feedback(win,b,accent)
+	local base,opacity=b.BackgroundColor3,b.BackgroundTransparency
+	local inside,down=false,false
+	local function update()
+		local t=if down then .25 elseif inside then .13 else 0
+		move(win,b,if down then .07 else .16,{
+			BackgroundColor3=base:Lerp(accent or win.Accent,t),
+			BackgroundTransparency=if t>0 then math.min(opacity,.6) else opacity,
+		})
+	end
+	b.MouseEnter:Connect(function() inside=true update() end)
+	b.MouseLeave:Connect(function() inside=false down=false update() end)
+	b.InputBegan:Connect(function(i)
+		if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+			down=true update()
+		end
+	end)
+	b.InputEnded:Connect(function(i)
+		if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+			down=false
+			if i.UserInputType==Enum.UserInputType.Touch then inside=false end
+			update()
+		end
+	end)
+end
+local function finish(win)
+	if not win.Flying and not win.Intro then return end
+	win.Intro=nil
+	win.Flying=nil
+	move(win,win.Scale,0,{Scale=1})
+	move(win,win.Main,0,{Position=win.Rest})
+	win.Main.Visible=not win.Minimized
+	win.Gem.Visible=win.Minimized==true
+	win.Main.Interactable=true
+end
 local function make(class,parent,props)
 	local obj = Instance.new(class)
 	for k,v in props do obj[k]=v end
@@ -159,7 +219,11 @@ function Tab:CreateSection(o)
 end
 function Section:SetCollapsed(v)
 	self.Collapsed=v
-	self.Window:_queue()
+	if self.Window.Reflow and self.Parent==self.Window.Displayed then
+		self.Window.Reflow()
+	else
+		self.Window:_queue()
+	end
 end
 function Control:Get()
 	return if type(self.Value)=="table" then table.clone(self.Value) else self.Value
@@ -204,6 +268,7 @@ function Window:_queue()
 	end)
 end
 function Window:_navigate()
+	self.Enter=true
 	self.Query=""
 	self.Scroll.CanvasPosition=Vector2.zero
 	self.Open=nil
@@ -221,20 +286,48 @@ function Window:SetGemSize(name)
 	self:_gem()
 end
 function Window:Minimize(value)
-	self.Minimized=value~=false
+	local hide=value~=false
+	if self.Dead or hide==(self.Minimized==true) then return end
+	local redraw=self.Open or self.Binding or self.Modal or self.Settings
 	self.Modal=nil
 	self.Settings=false
 	self.Open=nil
 	self.Binding=nil
+	if self.Drag and self.Drag.Finish then self.Drag.Finish() end
 	self.Drag=nil
-	self.Main.Visible=not self.Minimized
-	self.Gem.Visible=self.Minimized
-	self:_queue()
+	if self.Intro then finish(self) end
+	self.Minimized=hide
+	if self.ReduceMotion or not self.Rest or self.Pending or redraw then
+		finish(self)
+		self.Main.Visible=not hide
+		self.Gem.Visible=hide
+		if redraw then self:_queue() end
+		return
+	end
+	local target=self.GemPos+Vector2.new(self.Gem.Size.X.Offset,self.Gem.Size.Y.Offset)/2
+	local size=Vector2.new(self.Main.Size.X.Offset,self.Main.Size.Y.Offset)
+	local ratio=math.min(.18,self.Gem.Size.X.Offset/math.max(1,size.X))
+	local dest=target-size*ratio/2
+	if not self.Flying and not hide then
+		self.Main.Position=px(dest.X,dest.Y)
+		self.Scale.Scale=ratio
+	end
+	self.Flying=true
+	self.Main.Interactable=false
+	self.Main.Visible=true
+	self.Gem.Visible=false
+	local duration=if hide then .24 else .27
+	move(self,self.Main,duration,{Position=if hide then px(dest.X,dest.Y) else self.Rest})
+	move(self,self.Scale,duration,{Scale=if hide then ratio else 1},0,function()
+		finish(self)
+		if redraw then self:_queue() end
+	end)
 end
 function Window:Restore() self:Minimize(false) end
 function Window:Destroy()
 	if self.Dead then return end
 	self.Dead=true
+	finish(self)
 	for _,c in self.Connections do c:Disconnect() end
 	self.Gui:Destroy()
 end
@@ -270,20 +363,19 @@ local function chip(p,s,x,y,w,h,selected,accent,cb)
 	return b
 end
 local function row(win,p,c,y,w)
-	c.Paint=nil
 	if c.Hidden then return 0 end
 	local k,o=c.Kind,c.Options
 	local x=12
 	local title=o.Title or ""
 	local a=win.Accent
-	local h=if Input.TouchEnabled then 44 else 36
+	local h=if Input.TouchEnabled then 44 else 39
 	if k=="Divider" then box(p,x,y+6,w,1,line) return 13 end
 	if k=="Image" then
 		picture(p,o.Image,x,y+4,w,o.Height or 86)
 		return (o.Height or 86)+8
 	end
 	if k=="Label" or k=="Paragraph" then
-		local n=measure(title,w,13)
+		local n=math.max(36,measure(title,w,13))
 		label(p,title,x,y+4,w,n,if k=="Label" then dim else ink,13,k=="Paragraph",false,true)
 		return n+8
 	end
@@ -291,6 +383,7 @@ local function row(win,p,c,y,w)
 		local n=math.max(h,measure(title,w-10)+16)
 		local b=box(p,x,y+4,w,n-8,panel:Lerp(a,.13),7,function() if o.Callback then task.spawn(o.Callback) end end)
 		outline(b,panel:Lerp(a,.32))
+		feedback(win,b)
 		label(b,title,5,0,w-10,n-8,ink,13,true,true,true)
 		return n
 	end
@@ -311,33 +404,35 @@ local function row(win,p,c,y,w)
 		local rail=box(b,w-36,(hh-20)/2,36,20,line,10)
 		local knob=box(rail,3,3,14,14,ink,7)
 		local function paint(animate)
-			rail.BackgroundColor3=if c.Value then a else rgb(68,70,82)
-			knob.BackgroundColor3=if c.Value then bg else ink
-			local pos=px(if c.Value then 19 else 3,3)
-			if animate and not win.ReduceMotion then
-				Tween:Create(knob,TweenInfo.new(.12),{Position=pos}):Play()
-			else knob.Position=pos end
+			local t=if animate then .18 else 0
+			move(win,rail,t,{BackgroundColor3=if c.Value then a else rgb(65,70,87)})
+			move(win,knob,t,{Position=px(if c.Value then 19 else 3,3),BackgroundColor3=if c.Value then bg else ink})
 		end
 		paint(false)
 		c.Paint=function() paint(true) end
 	elseif k=="Slider" then
-		local out=label(p,"",cx,y,cw,hh,a,12,true,true)
+		local pill=box(p,cx,y+(hh-23)/2,cw,23,panel:Lerp(a,.105),7)
+		local out=label(pill,"",0,0,cw,23,a,12,true,true)
 		local hit=box(p,x,y+hh-7,w,26,nil,nil,function() end)
 		local rail=box(hit,0,10,w,5,line,3)
 		local fill=box(rail,0,0,1,5,a,3)
 		local knob=box(hit,0,6,13,13,a,7)
+		box(knob,4,4,5,5,ink,3)
+		local first=true
 		c.Paint=function()
 			local f=math.clamp((c.Value-o.Min)/(o.Max-o.Min),0,1)
 			out.Text=string.format("%.5g",c.Value)..(o.Suffix or "")
-			fill.Size=px(math.round(f*w),5)
-			knob.Position=px(math.round(f*(w-13)),6)
+			local t=if first or win.Drag then 0 else .15
+			move(win,fill,t,{Size=px(math.round(f*w),5)})
+			move(win,knob,t,{Position=px(math.round(f*(w-13)),6)})
+			first=false
 		end
 		c.Paint()
 		local function slide(pos)
 			local f=math.clamp((pos.X-hit.AbsolutePosition.X)/math.max(1,hit.AbsoluteSize.X),0,1)
 			c:Set(o.Min+(o.Max-o.Min)*f)
 		end
-		hit.InputBegan:Connect(function(i) if pointer(i) then slide(i.Position) end end)
+		hit.InputBegan:Connect(function(i) if pointer(i) then first=true slide(i.Position) end end)
 		win:_drag(hit,slide)
 		total+=22
 	elseif k=="Textbox" then
@@ -354,12 +449,16 @@ local function row(win,p,c,y,w)
 		end)
 	elseif dropdown or k=="ColorPicker" then
 		local function toggle()
-			win.Open=if win.Open==c then nil else c
-			win:_queue()
+			local prev=win.Open
+			win.Open=if prev==c then nil else c
+			if prev and prev~=c and prev.Paint then prev.Paint() end
+			if c.Paint then c.Paint() else win:_queue() end
 		end
 		if dropdown then
 			local s=if k=="MultiDropdown" then table.concat(c.Value,", ") else c.Value
-			local b=box(p,cx,cy,cw,30,rgb(38,40,49),6,toggle)
+			local b=box(p,cx,cy,cw,30,rgb(36,39,53),7,toggle)
+			outline(b,if win.Open==c then a else line)
+			feedback(win,b)
 			label(b,if s=="" then "Select..." else s,8,0,cw-28,30,ink,12)
 			icon(b,if win.Open==c then "Right" else "Down",cw-21,0,18,30,a)
 		else
@@ -378,11 +477,10 @@ local function row(win,p,c,y,w)
 							if idx then table.remove(list,idx) else table.insert(list,item) end
 							c:Set(list)
 						else
-							win.Open=nil
-							c:Set(item)
-							win:_queue()
+							if c.Value==item then toggle() else win.Open=nil c:Set(item) end
 						end
 					end)
+					feedback(win,option)
 					label(option,item,8,0,w-16,n-3,if selected then a else ink,13,false,false,true)
 					total+=n
 				end
@@ -390,9 +488,7 @@ local function row(win,p,c,y,w)
 				for i,color in o.Colors or palette do
 					local per=math.max(1,math.floor(w/36))
 					local b=box(p,x+(i-1)%per*36,y+total+math.floor((i-1)/per)*36,30,30,color,15,function()
-						win.Open=nil
-						c:Set(color)
-						win:_queue()
+						if c.Value==color then toggle() else win.Open=nil c:Set(color) end
 					end)
 					if color==c.Value then outline(b,ink) end
 				end
@@ -407,28 +503,94 @@ local function row(win,p,c,y,w)
 	end
 	return total
 end
-local function drawSection(win,parent,section,x,y,w)
+local function slideIn(win,pane,cover)
+	pane.Active=true
+	if win.ReduceMotion then return end
+	local dest=pane.Position
+	pane.Position=dest-px(0,12)
+	cover.BackgroundTransparency=1
+	move(win,cover,.16,{BackgroundTransparency=.32})
+	move(win,pane,.2,{Position=dest})
+end
+local function drawSection(win,parent,section,x,w,col)
 	local o=section.Options
-	local card=box(parent,x,y,w,1,panel,12)
+	local card=box(parent,x,0,w,1,panel,12)
 	card.Name=o.Title
+	card.ClipsDescendants=true
 	outline(card)
+	make("UIGradient",card,{Color=ColorSequence.new(ink,rgb(214,220,238)),Rotation=75})
 	local h=math.max(44,measure(o.Title,w-65,15)+14)
-	local head=box(card,0,0,w,h,nil,nil,function() section:SetCollapsed(not section.Collapsed) end)
-	local badge=box(head,11,(h-24)/2,24,24,panel:Lerp(win.Accent,.13),7)
+	local head=box(card,0,0,w,h,nil,8,function() section:SetCollapsed(not section.Collapsed) end)
+	feedback(win,head)
+	local badge=box(head,11,(h-24)/2,24,24,panel:Lerp(win.Accent,.15),7)
 	icon(badge,o.Icon or "Star",0,0,24,24,win.Accent)
-	label(head,o.Title,43,0,w-69,h,ink,14,true,false,true)
-	icon(head,if section.Collapsed then "Right" else "Down",w-29,0,22,h,dim)
-	if not section.Collapsed then
-		for _,c in section.Children do
-			if not c.Hidden then
-				if c.Kind~="Divider" then box(card,12,h,w-24,1,line) end
-				h+=row(win,card,c,h,w-24)
+	label(head,o.Title,43,0,w-70,h,ink,14,true,false,true)
+	local arrow=box(head,w-21,h/2,18,18,nil)
+	arrow.AnchorPoint=Vector2.new(.5,.5)
+	icon(arrow,"Down",0,0,18,18,dim)
+	local rows={}
+	for _,c in section.Children do
+		if c.Hidden then continue end
+		local slot=box(card,0,h,w,0,nil)
+		slot.ClipsDescendants=true
+		local item={Slot=slot}
+		local function render()
+			slot:ClearAllChildren()
+			if c.Kind~="Divider" then box(slot,12,0,w-24,1,line).BackgroundTransparency=.35 end
+			item.Height=row(win,slot,c,0,w-24)
+		end
+		render()
+		if c.Kind=="Dropdown" or c.Kind=="MultiDropdown" or c.Kind=="ColorPicker" then
+			c.Paint=function()
+				render()
+				if win.Reflow then win.Reflow() end
 			end
 		end
-		h+=7
+		table.insert(rows,item)
 	end
-	card.Size=px(w,h)
-	return h
+	local function layout(y,duration)
+		local height=h
+		local function update(obj,props)
+			for key,value in props do
+				if obj[key]~=value or active[obj] then move(win,obj,duration,props) break end
+			end
+		end
+		update(arrow,{Rotation=if section.Collapsed then -90 else 0})
+		for _,item in rows do
+			update(item.Slot,{Position=px(0,height),Size=px(w,item.Height)})
+			height+=item.Height
+		end
+		height=if section.Collapsed then h else height+7
+		update(card,{Position=px(x,y),Size=px(w,height)})
+		return height
+	end
+	return {Layout=layout,Column=col}
+end
+
+local function sections(win,tab,l,base)
+	local cards={}
+	win.Displayed=tab
+	if tab then
+		for i,section in tab.Children do
+			local col=if l.Cols==1 then 1 else section.Options.Column or (i-1)%2+1
+			if col=="Left" then col=1 elseif col=="Right" then col=2 end
+			local x=1+(col-1)*(l.Column+12)
+			table.insert(cards,drawSection(win,win.Scroll,section,x,l.Column,col))
+		end
+	end
+	local function reflow(instant)
+		local heights={base,base}
+		local t=if instant then 0 else .21
+		for _,card in cards do
+			local col=card.Column
+			heights[col]+=card.Layout(heights[col],t)+12
+		end
+		local height=math.max(heights[1],heights[2])
+		move(win,win.Scroll,t,{CanvasSize=px(0,height),Position=px(l.Side+l.Pad,l.Top)})
+		return height
+	end
+	win.Reflow=reflow
+	return reflow(true)
 end
 local function strip(parent,items,current,x,y,w,h,accent)
 	local widths,total={},0
@@ -444,10 +606,29 @@ local function strip(parent,items,current,x,y,w,h,accent)
 	s.ScrollBarThickness=2
 	place(s,x+(w-actual)/2,y,actual,h)
 	s.CanvasSize=px(total+4,0)
+	local win=current and current.Window
+	local group=current and current.Parent
 	local offset=4
 	for i,t in items do
-		chip(s,t.Options.Title,offset,2,widths[i],h-5,current==t,accent,function() t:Select() end)
-		if current==t then s.CanvasPosition=Vector2.new(math.clamp(offset-(actual-widths[i])/2,0,math.max(0,total+4-actual)),0) end
+		local selected=current==t
+		if selected then
+			local dest=px(offset,2)
+			local size=px(widths[i],h-5)
+			local marker=box(s,offset,2,widths[i],h-5,panel:Lerp(accent,.20),8)
+			marker.Name="Indicator"
+			outline(marker,panel:Lerp(accent,.37))
+			local prev=group.Marker
+			if prev and prev.Width==actual and win.Enter then
+				marker.Position=prev.Pos
+				marker.Size=prev.Size
+				move(win,marker,.22,{Position=dest,Size=size})
+			end
+			group.Marker={Pos=dest,Size=size,Width=actual}
+			s.CanvasPosition=Vector2.new(math.clamp(offset-(actual-widths[i])/2,0,math.max(0,total+4-actual)),0)
+		end
+		local button=box(s,offset,2,widths[i],h-5,nil,8,function() t:Select() end)
+		label(button,t.Options.Title,2,0,widths[i]-4,h-5,if selected then accent else dim,13,true,true)
+		if win then feedback(win,button) end
 		offset+=widths[i]+4
 	end
 end
@@ -458,6 +639,7 @@ function Window:_settings(l)
 	local h=math.min(l.H-12,241)
 	local pane=box(cover,l.W-w-6,math.min(l.Header,l.H-h-6),w,h,panel,12)
 	outline(pane)
+	slideIn(self,pane,cover)
 	local s=scroll(pane)
 	place(s,0,0,w,h)
 	s.CanvasSize=px(0,230)
@@ -500,6 +682,7 @@ local function overlay(win,l)
 	local h=math.min(if close then 126 else 250,l.H-16)
 	local pane=box(cover,l.W-w-8,math.min(l.Header,l.H-h-6),w,h,panel,12)
 	outline(pane)
+	slideIn(win,pane,cover)
 	label(pane,if close then "Close window?" else "Notifications",14,0,w-60,42,ink,15,true)
 	local function cancel() win.Modal=nil win:_queue() end
 	chip(pane,"×",w-42,6,32,30,false,win.Accent,cancel)
@@ -563,7 +746,19 @@ local function drawSidebar(win,l,chrome,sideOld)
 				if target then target:Select() else page:Select() end
 			end)
 			b.Name=o.Title
-			if active then box(b,0,(ph-16)/2,3,16,a,2) end
+			feedback(win,b)
+			if active then
+				local edge=box(b,0,(ph-18)/2,3,18,a,2)
+				if win.Enter and win.LastSideY and query=="" then
+					local goal=edge.Position
+					edge.Position=goal+px(0,win.LastSideY-y)
+					move(win,edge,.22,{Position=goal})
+					local color=b.BackgroundColor3
+					b.BackgroundColor3=bg
+					move(win,b,.19,{BackgroundColor3=color})
+				end
+				if query=="" then win.LastSideY=y end
+			end
 			icon(b,o.Icon or "Star",7,0,22,ph,if active then a else dim)
 			if not compact then label(b,name,34,0,side-59,ph,if active then a else ink,13,active,false,true) end
 			y+=ph+3
@@ -598,25 +793,46 @@ local function dashboard(win,l,page)
 	local o=page.Options.Banner
 	local w,a=l.Body-8,win.Accent
 	local small=w<360
-	local tw=w-(if small then 88 else 122)
+	local tw=w-(if small then 90 else 142)
 	local title=o.Title or page.Options.Title
 	local subtitle=o.Subtitle or ""
 	local th=math.max(30,measure(title,tw,22))
 	local sh=measure(subtitle,tw,13)
-	local h=math.max(120,th+sh+62)
+	local h=math.max(130,th+sh+68)
 	local banner=box(win.Scroll,1,2,w,h,Color3.new(1,1,1),12)
 	banner.Name="Banner"
 	outline(banner,line)
-	make("UIGradient",banner,{Color=ColorSequence.new(rgb(15,24,42),bg:Lerp(a,.22)),Rotation=15})
-	box(banner,12,0,w-24,2,a)
-	local badge=box(banner,16,15,math.min(133,w-32),22,bg:Lerp(a,.14),11)
+	make("UIGradient",banner,{Color=ColorSequence.new({
+		ColorSequenceKeypoint.new(0,rgb(14,24,45)),
+		ColorSequenceKeypoint.new(.6,bg:Lerp(a,.18)),
+		ColorSequenceKeypoint.new(1,bg:Lerp(a,.38)),
+	}),Rotation=16})
+	banner.ClipsDescendants=true
+	local d=if small then 46 else 64
+	local cx,cy=w-(if small then 40 else 78),math.floor(h/2)
+	for i=1,3 do
+		local r=d/2+i*18
+		local ring=box(banner,cx-r,cy-r,r*2,r*2,nil,r)
+		outline(ring,a).Transparency=.65+i*.08
+	end
+	for i=1,20 do
+		local n=if i%6==0 then 3 else 1
+		local star=box(banner,w-10-(i*47)%math.floor(w*.43),8+(i*71)%(h-16),n,n,ink,2)
+		star.BackgroundTransparency=.32+.11*(i%5)
+	end
+	local badge=box(banner,16,16,math.min(133,w-32),22,bg:Lerp(a,.14),11)
+	outline(badge,a).Transparency=.58
 	label(badge,o.Badge or "VELTARA  /  PRISM",4,0,math.min(125,w-40),22,a,11,true,true)
-	label(banner,title,16,43,tw,th,ink,19,true,false,true)
-	label(banner,subtitle,16,46+th,tw,sh,dim,13,false,false,true)
-	local d=if small then 48 else 66
-	local tile=box(banner,w-d-16,(h-d)/2,d,d,rgb(17,24,39),16)
-	outline(tile,panel:Lerp(a,.44))
+	label(banner,title,16,45,tw,th,ink,20,true,false,true)
+	label(banner,subtitle,16,51+th,tw,sh,dim,13,false,false,true)
+	local tile=box(banner,cx-d/2,cy-d/2,d,d,rgb(17,24,39),16)
+	outline(tile,panel:Lerp(a,.56))
 	if o.Image then picture(tile,o.Image,4,4,d-8,d-8) else logo(tile,win.Options.Logo,d*.19,d*.19,math.floor(d*.62)) end
+	if win.Enter and not win.ReduceMotion then
+		local dest=tile.Position
+		tile.Position=dest+px(10,0)
+		move(win,tile,.36,{Position=dest})
+	end
 	local y=h+14
 	local stats=o.Stats
 	if stats==nil then
@@ -647,14 +863,16 @@ local function dashboard(win,l,page)
 		local cols=if w<344 then 1 else 2
 		local width=math.floor((w-24-8*(cols-1))/cols)
 		local n,offset=0,40
-		local height=38
+		local height=42
 		for _,p in win.Children do
 			if p==page then continue end
 			local x=12+(n%cols)*(width+8)
 			local b=box(jumps,x,offset,width,height,bg,7,function() p:Select() end)
 			outline(b)
+			feedback(win,b)
 			icon(b,p.Options.Icon or "Star",8,0,22,height,a)
-			label(b,p.Options.Title,36,0,width-44,height,ink,13,true)
+			label(b,p.Options.Title,36,0,width-66,height,ink,13,true)
+			icon(b,"Right",width-27,0,18,height,dim)
 			n+=1
 			if n%cols==0 then offset+=height+7 end
 		end
@@ -666,6 +884,7 @@ local function dashboard(win,l,page)
 end
 
 function Window:_draw()
+	finish(self)
 	local size=self.Root.AbsoluteSize
 	if size.X<1 or size.Y<1 then return end
 	local l=Veltara.Layout(size.X,size.Y,if self.Full then size else self.CustomSize,self.Collapsed)
@@ -681,20 +900,32 @@ function Window:_draw()
 			end
 		end
 	end
+	self.Reflow=nil
 	self.Chrome:ClearAllChildren()
 	self.Scroll:ClearAllChildren()
 	self.Side:ClearAllChildren()
 	local pos=self.Pos or (size-Vector2.new(w,h))/2
 	place(self.Main,math.clamp(pos.X,0,math.max(0,size.X-w)),math.clamp(pos.Y,0,math.max(0,size.Y-h)),w,h)
+	self.Rest=self.Main.Position
+	if not self.Started and not self.ReduceMotion and not self.Minimized then
+		self.Intro=true
+		self.Scale.Scale=.965
+		self.Main.Position=self.Rest+px(w*.0175,h*.0175+8)
+		move(self,self.Main,.28,{Position=self.Rest})
+		move(self,self.Scale,.28,{Scale=1},0,function() finish(self) end)
+	end
+	self.Started=true
 	local chrome=self.Chrome
 	chrome.Size=px(w,h)
-	local head=box(chrome,0,0,w,bar,rgb(21,22,32),14)
+	local head=box(chrome,0,0,w,bar,Color3.new(1,1,1),14)
+	make("UIGradient",head,{Color=ColorSequence.new(bg:Lerp(a,.09),rgb(21,22,32))})
 	local origin
 	local right=w-9
 	local function tool(name,action,mark)
 		right-=35
 		local b=box(head,right,(bar-34)/2,33,34,nil,7,action)
 		b.Name=name
+		feedback(self,b,if name=="Close" then rgb(255,108,134) else a)
 		icon(b,name,0,0,33,34,if mark then a else dim)
 		if name=="Bell" and self.Unread then box(b,23,6,6,6,a,4) end
 	end
@@ -706,15 +937,17 @@ function Window:_draw()
 	if l.Side>0 then tool("Sidebar",function() self.Collapsed=not self.Collapsed self:_queue() end,self.Collapsed) end
 	local drag=box(head,0,0,right,bar,nil,nil,function() end)
 	self:_drag(drag,function(_,delta)
+		if self.Intro then finish(self) end
 		origin=origin or self.Main.AbsolutePosition-self.Root.AbsolutePosition
 		self.Pos=Vector2.new(math.clamp(origin.X+delta.X,0,math.max(0,size.X-w)),math.clamp(origin.Y+delta.Y,0,math.max(0,size.Y-h)))
 		self.Main.Position=px(self.Pos.X,self.Pos.Y)
+		self.Rest=self.Main.Position
 	end,function() origin=nil end)
 	logo(drag,self.Options.Logo,16,(bar-26)/2,26)
 	local title=self.Options.Title or "VELTARA  02"
 	local tw=math.min(right-53,textWidth(title,16)+6)
 	label(drag,title,52,0,tw,bar,ink,15,true)
-	if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v2.1",tw+60,0,right-tw-68,bar,dim,13) end
+	if right-tw>166 then label(drag,self.Options.Subtitle or "Prism Blue  ·  v2.2",tw+60,0,right-tw-68,bar,dim,13) end
 	box(chrome,0,bar-1,w,1,line)
 	drawSidebar(self,l,chrome,sideOld)
 	local page=self.Page
@@ -750,20 +983,25 @@ function Window:_draw()
 	local inset=if separate then 0 else margin
 	strip(chrome,page.Children,tab,left+inset,l.Top-44,l.Body-2*inset,38,a)
 	place(self.Scroll,left,l.Top,l.Body,l.View)
-	local heights={2,2}
-	if page.Options.Banner then
-		local start=dashboard(self,l,page)
-		heights={start,start}
+	local base=if page.Options.Banner then dashboard(self,l,page) else 2
+	local height=sections(self,tab,l,base)
+	if not self.ReduceMotion and self.PrevSide and self.PrevSide~=l.Side and self.PrevWidth==w then
+		local target=self.Scroll.Position
+		self.Scroll.Position=target+px(math.sign(self.PrevSide-l.Side)*24,0)
+		move(self,self.Scroll,.21,{Position=target,CanvasSize=px(0,height)})
 	end
-	if tab then
-		for i,section in tab.Children do
-			local col=if l.Cols==1 then 1 else section.Options.Column or (i-1)%2+1
-			if col=="Left" then col=1 elseif col=="Right" then col=2 end
-			local x=1+(col-1)*(l.Column+12)
-			heights[col]+=drawSection(self,self.Scroll,section,x,heights[col],l.Column)+12
+	self.PrevSide,self.PrevWidth=l.Side,w
+	resizeCanvas(self.Scroll,l.Body,height,l.View,old)
+	if self.Enter and not self.ReduceMotion then
+		for i,card in self.Scroll:GetChildren() do
+			if card:IsA("Frame") and card.Position.Y.Offset<l.View then
+				local dest=card.Position
+				card.Position=dest+px(0,10)
+				move(self,card,.23,{Position=dest},math.min(i-1,4)*.022)
+			end
 		end
 	end
-	resizeCanvas(self.Scroll,l.Body,math.max(heights[1],heights[2]),l.View,old)
+	self.Enter=false
 	if not self.Full and size.X>=620 and size.Y>=410 then
 		local grip=box(chrome,w-20,h-19,20,19,nil,nil,function() end)
 		grip.Name="Resize"
@@ -799,6 +1037,7 @@ function Veltara:CreateWindow(options)
 	assert(sizes[self.GemSize],"Invalid GemSize")
 	self.Window=self
 	self.Query=""
+	self.Enter=true
 	self.Inbox={}
 	self.Gui=make("ScreenGui",options.Parent or Players.LocalPlayer:WaitForChild("PlayerGui"),{
 		Name="VeltaraUI",ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets,ResetOnSpawn=false,
@@ -806,6 +1045,7 @@ function Veltara:CreateWindow(options)
 	self.Root=box(self.Gui,0,0,1,1)
 	self.Root.Size=UDim2.fromScale(1,1)
 	self.Main=box(self.Root,0,0,1,1,bg,14)
+	self.Scale=make("UIScale",self.Main,{Scale=1})
 	self.Main.BackgroundTransparency=math.clamp(options.Transparency or .045,0,.45)
 	outline(self.Main,line)
 	self.Side=scroll(self.Main)
@@ -883,7 +1123,7 @@ return Veltara
 end)()
 local window = VeltaraUI:CreateWindow({
 	Title = "VeltaraHub",
-	Subtitle = "Prism Blue  ·  v2.1",
+	Subtitle = "Prism Blue  ·  v2.2",
 	ToggleKey = Enum.KeyCode.RightShift,
 	-- Logo = "rbxassetid://YOUR_UPLOADED_IMAGE_ID",
 	-- Defaults: Accent = Color3.fromRGB(96,180,255), GemSize = "Small"

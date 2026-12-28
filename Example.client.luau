@@ -2,7 +2,7 @@
 local VeltaraUI = require(game:GetService("ReplicatedStorage"):WaitForChild("VeltaraUI"))
 local window = VeltaraUI:CreateWindow({
 	Title = "VeltaraHub",
-	Subtitle = "Prism Blue  ·  v2.1",
+	Subtitle = "Prism Blue  ·  v2.2",
 	ToggleKey = Enum.KeyCode.RightShift,
 	-- Logo = "rbxassetid://YOUR_UPLOADED_IMAGE_ID",
 	-- Defaults: Accent = Color3.fromRGB(96,180,255), GemSize = "Small"
