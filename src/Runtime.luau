@@ -13,6 +13,7 @@ function Veltara:CreateWindow(options)
 	self.Window=self
 	self.Modifiers=modifiers
 	self.Flags={}
+	self.SidebarGroups={}
 	self.UndoStack={}
 	self.MinimizeMode=options.MinimizeMode or "Widget"
 	self.SliderStyle=options.SliderStyle or "Ticks"

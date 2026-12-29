@@ -25,7 +25,7 @@ local function showWidget()
 	window:SetMinimizeMode("Widget")
 	window:Minimize()
 end
-local home=window:CreatePage({Title="Dashboard",Group="Home",Icon="Dashboard",
+local home=window:CreatePage({Title="Dashboard",Group="Home",GroupIcon="Dashboard",Icon="Dashboard",
 	Banner={Title="Welcome back, "..game:GetService("Players").LocalPlayer.DisplayName,
 		Subtitle="Component gallery",LiveStats=true,
 		Changelog={"3.0  ·  Slider gallery, command palette and FPS widget","2.8  ·  Magnetic Gem and section styles"},
@@ -49,7 +49,7 @@ local about=overview:CreateSection({Title="Try the widget",Icon="Info",Style="Fl
 about:CreateParagraph({Title="Minimize, then drag the FPS widget to reposition it."})
 about:CreateLabel({Title="Tap the Gem or FPS widget to return. Right Shift also reopens the window."})
 
-local event=window:CreatePage({Title="Event",Group="Game",Icon="Star"})
+local event=window:CreatePage({Title="Event",Group="Game",GroupIcon="Star",Icon="Star"})
 local winter=event:CreateTab({Title="Winter"})
 local rewards=event:CreateTab({Title="Rewards"})
 local shop=event:CreateTab({Title="Shop"})
@@ -95,7 +95,7 @@ local amount=order:CreateSlider({Title="Quantity",Min=1,Max=20,Step=1,Default=3,
 order:CreateButton({Title="Reset quantity",Callback=function() amount:Set(3) end})
 shop:CreateSection({Title="Preview"}):CreateButton({Title="Print order",Callback=function() print("Preview only:",amount:Get()) end})
 
-local display=window:CreatePage({Title="Display",Icon="Display"})
+local display=window:CreatePage({Title="Display",Group="Game",Icon="Display"})
 local hud=display:CreateTab({Title="HUD"})
 local status=hud:CreateSection({Title="Player HUD"})
 local health=status:CreateToggle({Title="Health bar",Default=true,Callback=log("Health")})
@@ -128,10 +128,10 @@ for _,name in {"Camera","Lighting","Effects"} do
 	tab:CreateSection({Title=name}):CreateSlider({Title="Intensity",Min=0,Max=1,Step=.05,Default=.5,Callback=log(name)})
 	tab:CreateSection({Title="Preferences"}):CreateToggle({Title="Enabled",Default=true,Callback=log(name)})
 end
-local audio=window:CreatePage({Title="Audio",Icon="Audio"}):CreateTab({Title="Mixer"})
+local audio=window:CreatePage({Title="Audio",Group="Game",Icon="Audio"}):CreateTab({Title="Mixer"})
 audio:CreateSection({Title="Volume"}):CreateSlider({Title="Master",Min=0,Max=100,Default=80,Suffix="%",Callback=log("Volume")})
 audio:CreateSection({Title="Output"}):CreateToggle({Title="Mute",Callback=log("Mute")})
-local controls=window:CreatePage({Title="Controls",Icon="Controls"}):CreateTab({Title="Input"})
+local controls=window:CreatePage({Title="Controls",Group="Game",Icon="Controls"}):CreateTab({Title="Input"})
 controls:CreateSection({Title="Keyboard"}):CreateKeybind({Title="Toggle health",Default=Enum.KeyCode.H,Callback=log("Key"),
 	OnPressed=function() health:Set(not health:Get()) end})
 controls:CreateSection({Title="Touch"}):CreateButton({Title="Toggle health",Callback=function() health:Set(not health:Get()) end})
@@ -147,7 +147,7 @@ for _,entry in {{"Hold",Enum.KeyCode.J},{"Toggle",Enum.KeyCode.K},{"Always",Enum
 	modes:CreateKeybind({Title=mode.." shortcut",Mode=mode,Default=entry[2],
 		Callback=function(active) badge:SetText(if active then "On" else "Off") end})
 end
-local interface=window:CreatePage({Title="Interface",Group="System",Icon="Layers"})
+local interface=window:CreatePage({Title="Interface",Group="System",GroupIcon="Layers",Icon="Layers"})
 local style=interface:CreateTab({Title="Appearance"})
 local icons=interface:CreateTab({Title="Icons"})
 local names=VeltaraUI.GetIcons()
@@ -248,7 +248,7 @@ history:CreateTimeline({Items={{Title="Preset loaded",Time="09:40"},{Title="Prev
 local exports=library:CreateSection({Title="Exports",Style="Flat",Column=2})
 exports:CreateEmptyState({Title="No files yet",Description="Previews stay in this window."})
 exports:CreateCopyButton({Title="Copy gallery ID",Text="PrismGallery"})
-local access=window:CreatePage({Title="Access",Icon="Check"}):CreateTab({Title="Text"})
+local access=window:CreatePage({Title="Access",Group="System",Icon="Check"}):CreateTab({Title="Text"})
 access:CreateSection({Title="Long labels"}):CreateToggle({Title="Tampilkan pemberitahuan ketika hadiah musiman sudah tersedia",Description="Contoh teks panjang yang membungkus mengikuti lebar layar.",Callback=log("Long label")})
 access:CreateSection({Title="Navigation"}):CreateButton({Title="Back to Winter",Callback=function() winter:Select() end})
 home:Select()

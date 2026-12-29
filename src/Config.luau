@@ -17,7 +17,7 @@ local function configEntries(win,callback)
 	end)
 end
 function Window:ExportConfig()
-	local data={Version=1,Theme=self.Theme,Accent=self.Accent:ToHex(),Gem=self.GemSize,Motion=self.ReduceMotion,
+	local data={Version=1,SidebarGroups=self.SidebarGroups,Theme=self.Theme,Accent=self.Accent:ToHex(),Gem=self.GemSize,Motion=self.ReduceMotion,
 		Blur=self.Blur,Transparency=self.Transparency,Values={},Keys={},Alpha={},Empty={},Scale=self.UIScale,
 		Speed=self.AnimationSpeed,Font=self.Font,Sidebar=self.SidebarWidth or 0,
 		MinimizeMode=self.MinimizeMode,SliderStyle=self.SliderStyle,Density=self.Density,CornerStyle=self.CornerStyle,
@@ -69,6 +69,12 @@ function Window:ImportConfig(json,silent)
 		assert(d.Version==1 and type(d.Values)=="table" and type(d.Keys)=="table" and themes[d.Theme]
 			and parseHex(d.Accent) and sizes[d.Gem] and type(d.Motion)=="boolean" and type(d.Blur)=="boolean"
 			and type(d.Transparency)=="number" and d.Transparency>=0 and d.Transparency<=.45,"Invalid preset")
+		if d.SidebarGroups~=nil then
+			assert(type(d.SidebarGroups)=="table")
+			for name,state in d.SidebarGroups do
+				assert(type(name)=="string" and type(state)=="boolean")
+			end
+		end
 		if d.Font then assert(fonts[d.Font]) end
 		for field,list in {Density={"Compact","Comfortable","Spacious"},CornerStyle={"Sharp","Soft","Rounded"},
 			MinimizeMode={"Gem","Bar","Widget","Logo"},SliderStyle={"Classic","Fill","Center","Minimal","Ticks"}} do
@@ -135,6 +141,8 @@ function Window:ImportConfig(json,silent)
 	self.Settings=false
 	self.Applying=true
 	self.ReduceMotion=data.Motion
+	self.SidebarGroups=data.SidebarGroups or {}
+	if self.LayoutGroups then self.LayoutGroups(true) end
 	if data.Density then self:SetDensity(data.Density) end
 	if data.CornerStyle then self:SetCornerStyle(data.CornerStyle) end
 	if data.MinimizeMode then self.MinimizeMode=data.MinimizeMode end

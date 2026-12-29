@@ -107,6 +107,42 @@ local UI = loadstring(game:HttpGet("https://raw.githubusercontent.com/VeltaraHub
 - Press **Ctrl + K** or open **Gear → General → Command palette** to find a control. Right-click a supported control or press and hold on touch to open its context menu.
 - Drag the minimized widget to reposition it. Click or tap it to restore the panel. **Right Shift** is assigned by the example through `ToggleKey`.
 
+### Collapsible sidebar groups
+
+Give consecutive pages the same `Group` name to place them under one header. Set `GroupIcon` on the first page to choose the header icon. The default icon is `Layers`. A page without `Group` stays independent.
+
+Add this example after the display panel in the same LocalScript.
+
+```lua
+local farm = window:CreatePage({
+    Title = "Farm",
+    Icon = "Star",
+    Group = "The Forge",
+    GroupIcon = "Layers",
+})
+farm:CreateTab("Mining"):CreateSection("Resources"):CreateToggle({
+    Title = "Show resource markers",
+    Flag = "forge.markers",
+})
+
+local inventory = window:CreatePage({Title = "Items", Group = "The Forge", Icon = "Bag"})
+inventory:CreateTab("Overview"):CreateSection("Inventory"):CreateLabel({
+    Title = "No items selected",
+})
+```
+
+Click or tap **The Forge** to fold its pages. The chevron rotates to the right when closed and points down when open. Closing the group keeps the current page on screen. The **Instant** motion preset skips the animation.
+
+| Action | Luau |
+| --- | --- |
+| Collapse the group | `window:SetGroupCollapsed("The Forge", true)` |
+| Expand the group | `window:SetGroupCollapsed("The Forge", false)` |
+| Read the current state | `window:IsGroupCollapsed("The Forge")` |
+
+Groups start expanded. Search includes hidden pages, and navigating to a different page inside a closed group reveals it. The icon-only sidebar and narrow horizontal navigation keep all pages accessible.
+
+**Remember groups across sessions.** Enable [saving preferences](#saving-preferences) and use a stable `ConfigId`. Group names identify the saved state, so keep them consistent. Named profiles and JSON exports include this state. The display tutorial uses `AutoSave = false` for a repeatable first run.
+
 ## Appearance and defaults
 
 These settings apply to a fresh window. Pass options to `CreateWindow` to customize it. If automatic loading is enabled, saved preferences for the same `ConfigId` take precedence when they load.

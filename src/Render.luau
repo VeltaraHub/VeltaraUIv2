@@ -44,6 +44,7 @@ function Window:_draw()
 		self.BellDot=nil
 		self.Chrome:ClearAllChildren()
 		self.SyncSidebar=nil
+		self.LayoutGroups=nil
 		self.Side:ClearAllChildren()
 	elseif pageChanged and self.PageNodes then
 		for _,node in self.PageNodes do node:Destroy() end

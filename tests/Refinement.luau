@@ -27,7 +27,7 @@ return function(lib)
 		end
 		local marker=assert(tabs:FindFirstChild("Indicator"))
 		local original=marker.Position
-		local edge=w.Side:FindFirstChild("PrismIndicator")
+		local edge=w.Side:FindFirstChild("PrismIndicator",true)
 		if edge then assert(not edge:FindFirstChildWhichIsA("Frame",true),"sidebar selection has an extra stripe") end
 		local edgeStart=edge and edge.Position
 		if w.Side.Visible then assert(edge,"missing desktop selection") end
@@ -52,7 +52,7 @@ return function(lib)
 		assert(marker.Position==original,"tab indicator failed to return")
 		nextPage:Select()
 		task.wait(.1)
-		if edge then assert(edge.Parent==w.Side and edge.Position~=edgeStart,"sidebar marker replaced or stuck") end
+		if edge then assert(edge:IsDescendantOf(w.Side) and edge.Position~=edgeStart,"sidebar marker replaced or stuck") end
 		w:Minimize()
 		assert(w.Gem.Visible and not w.Main.Visible and not w.Flying,"immediate minimize")
 		w.GemPos=Vector2.new(2,math.floor(w.Root.AbsoluteSize.Y/2))

@@ -35,6 +35,16 @@ local function add(owner,list,proto,opt)
 	owner.Window:_queue()
 	return t
 end
+function Window:IsGroupCollapsed(name)
+	return self.SidebarGroups[name]==true
+end
+function Window:SetGroupCollapsed(name,collapsed)
+	assert(type(name)=="string" and type(collapsed)=="boolean","Expected group name and collapsed state")
+	if self:IsGroupCollapsed(name)==collapsed then return end
+	self.SidebarGroups[name]=collapsed or nil
+	if self.LayoutGroups then self.LayoutGroups(false) end
+	self:_changed()
+end
 function Window:CreatePage(o)
 	local t=add(self,self.Children,Page,named(o))
 	self.Page=self.Page or t
@@ -46,6 +56,10 @@ function Page:CreateTab(o)
 	return t
 end
 function Page:Select()
+	local group=self.Options.Group
+	if group and self.Window.Page~=self and self.Window:IsGroupCollapsed(group) then
+		self.Window:SetGroupCollapsed(group,false)
+	end
 	self.Window.Page=self
 	self.Window:_navigate()
 end
